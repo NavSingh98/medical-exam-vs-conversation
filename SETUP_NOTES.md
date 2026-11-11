@@ -34,12 +34,13 @@ the code is what actually runs.
 |---|---|---|---|---|
 | `openai/gpt-4.1` | HealthBench grader | $0.99 | ~234 | ~0.42 ¢ |
 | `openai/gpt-4.1-mini` | HealthBench grader | $0.148 | 182 | ~0.08 ¢ |
-| `openai/gpt-oss-20b` | tested model (MedQA + HealthBench) | $0.0197 | 156 | ~0.013 ¢ |
+| `openai/gpt-oss-20b` | tested model (MedQA + HealthBench) | $0.0197 | 136 | ~0.014 ¢ |
 | **Total** | | **≈ $1.158** | | key limit $5, ≈ $3.84 left |
 
 Grader calls are ~98% of the cost so far. The gpt-4.1 count = 20 + 31 + 167 successful calls in runs
 `4d34194c`, `7b19fdce`, `56b20bc8`, plus 16 re-grade calls (15 + 1 retry). The gpt-oss-20b count = 10 + 100
-MedQA + 3 + 3 + 20 HealthBench, and matches the Activity total of 536 requests before the re-grade.
+MedQA + 3 + 3 + 20 HealthBench = 136. Check: 218 gpt-4.1 (before the re-grade) + 182 mini + 136 gpt-oss-20b =
+536, the Activity page's request count before the re-grade.
 
 ---
 
