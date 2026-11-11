@@ -1,0 +1,473 @@
+# Medmarks Setup Notes
+
+Notes from setting up [Medmarks](https://github.com/MedARC-AI/medmarks) on 2026-11-10 (WSL Ubuntu, `uv` 0.13.7),
+for running **MedQA** and **HealthBench** against open-source models.
+
+Each fact below says where it came from. Where the README and the code disagree, the **code wins**, because
+the code is what actually runs.
+
+---
+
+## Current status (2026-11-11, end of day)
+
+**Done:**
+- MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
+- **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
+  `--sample-seed 2026`, graded by both `openai/gpt-4.1` and `openai/gpt-4.1-mini`.
+  - Run: `medmarks/environments/healthbench/outputs/evals/healthbench--openai--gpt-oss-20b/56b20bc8/`
+  - Re-grade of the 15 gpt-4.1 calls that failed with rate limits:
+    `medmarks/environments/healthbench/outputs/regrades/56b20bc8__openai-gpt-4.1__regrade.jsonl`
+  - With all 182 criteria graded: gpt-4.1 **0.507**, gpt-4.1-mini **0.607**, agreement **81.3%**. Details in
+    section 8, "Known case 2".
+
+**Pending decisions:**
+1. **Grader** for the full comparison (must stay the same for every model):
+   - `openai/gpt-4.1`: stricter, ~0.42 ¢/call, and hits the new-account 20 requests/minute limit even
+     at `-c 1 --max-parallel-judges 1`;
+   - `openai/gpt-4.1-mini`: ~0.08 ¢/call (about 5× cheaper), 0 failures so far; or
+   - **mini plus a gpt-4.1 check on a subset** of conversations, to measure how far mini's verdicts drift.
+2. **Option B vs Option C**: *(not yet described in these notes. Write down what each option is.)*
+
+### Cost so far (OpenRouter Activity page, all runs to 2026-11-11)
+
+| Model | Role | Cost | Calls | Per call |
+|---|---|---|---|---|
+| `openai/gpt-4.1` | HealthBench grader | $0.99 | ~234 | ~0.42 ¢ |
+| `openai/gpt-4.1-mini` | HealthBench grader | $0.148 | 182 | ~0.08 ¢ |
+| `openai/gpt-oss-20b` | tested model (MedQA + HealthBench) | $0.0197 | 156 | ~0.013 ¢ |
+| **Total** | | **≈ $1.158** | | key limit $5, ≈ $3.84 left |
+
+Grader calls are ~98% of the cost so far. The gpt-4.1 count = 20 + 31 + 167 successful calls in runs
+`4d34194c`, `7b19fdce`, `56b20bc8`, plus 16 re-grade calls (15 + 1 retry). The gpt-oss-20b count = 10 + 100
+MedQA + 3 + 3 + 20 HealthBench, and matches the Activity total of 536 requests before the re-grade.
+
+---
+
+## 1. Folder layout
+
+```
+medbench-project/         ← its own git repo (notes, scripts, patches only; medmarks/ is excluded)
+├── SETUP_NOTES.md        ← this file
+├── scripts/              ← helper scripts (section 8, "Scripts")
+├── patches/              ← local changes to Medmarks, as git patches (section 6)
+└── medmarks/             ← the cloned repo, with its own git history (run all commands from here)
+    ├── .venv/            ← Python 3.12 environment created by uv
+    ├── environments/     ← one folder per benchmark (medqa/, healthbench/, …)
+    │   └── <benchmark>/outputs/  ← single-benchmark run results (section 7)
+    ├── configs/          ← suite configs and endpoint registry
+    └── runs/             ← results of suite runs (`medarc-eval bench`) only
+```
+
+**Always `cd` into `medmarks/` before running commands.** The tool looks for `./environments` and
+`./configs` relative to where you are.
+
+---
+
+## 2. Installation (already done)
+
+```bash
+cd ~/medbench-project
+git clone https://github.com/MedARC-AI/medmarks
+cd medmarks
+uv venv --python 3.12      # creates .venv with Python 3.12 (uv downloaded it automatically)
+uv sync                    # installs medarc-verifiers and its dependencies
+uv run vf-install medqa        # installs the MedQA benchmark package
+uv run vf-install healthbench  # installs the HealthBench benchmark package
+```
+
+Check the install:
+
+```bash
+uv pip list | grep -E "^(medqa|healthbench) "
+```
+
+`uv run <command>` runs a command inside the project's environment, so you don't need
+`source .venv/bin/activate`. You can still activate it if you prefer.
+
+---
+
+## 3. API keys and environment variables
+
+The tool never reads keys from the command line. Instead you tell it the **name** of an environment
+variable, and it reads the key from that variable. Set keys like this (replace the placeholder):
+
+```bash
+export OPENROUTER_API_KEY="sk-or-...your key..."
+```
+
+This lasts only for the current terminal window. To make it permanent, add the same line to `~/.bashrc`.
+**Never commit keys to git or paste them into notes.**
+
+### Keys for the model being tested
+
+| Variable | When it's used | Source |
+|---|---|---|
+| `OPENAI_API_KEY` | Default key for single-benchmark runs (`medarc-eval medqa …`) | `medarc_verifiers/cli/_constants.py` |
+| Any name you choose via `-k` | e.g. `-k OPENROUTER_API_KEY`, `-k TOGETHER_API_KEY` | `--help` |
+| `PRIME_API_KEY` | Prime Intellect's inference service (`https://api.pinference.ai/api/v1`) | README, `verifiers_adapter.py` |
+| `PRIME_TEAM_ID` | Optional, Prime only; adds a team header | `docs/medarc-eval-single-run.md` |
+
+### Keys for the HealthBench grader ("judge")
+
+The grader looks for a key in this order (`medarc_verifiers/utils/judge_helpers.py`, `default_judge_api_key`):
+
+1. `JUDGE_API_KEY` ← **recommended**: set this explicitly
+2. `PRIME_API_KEY` (only if the judge URL is Prime Inference)
+3. `OPENAI_API_KEY`
+
+There is also a `--judge-api-key` flag, but it takes the **actual key** on the command line, which ends up in
+your shell history. Use the `JUDGE_API_KEY` variable instead.
+
+### Other
+
+| Variable | Purpose |
+|---|---|
+| `MEDARC_INCLUDE_USAGE=true/false` | Ask the API to report token usage (auto-on for Prime only) |
+| `OPENAI_BASE_URL` | Only matters if you *don't* give the judge a URL: the OpenAI library then uses this variable, or `https://api.openai.com/v1` if it's unset |
+
+The datasets (`GBaker/MedQA-USMLE-4-options` and `neuralleap/healthbench-*`) download from Hugging Face on
+the first real run. They're public, so a Hugging Face token shouldn't be needed.
+
+---
+
+## 4. Pointing it at a hosted open-source model (OpenAI-compatible API)
+
+Many providers (OpenRouter, Together, Groq, Fireworks, DeepInfra, Prime Inference…) offer an
+**OpenAI-compatible API**: the same request format as OpenAI's API, at a different web address. You need
+three things:
+
+| Flag | Meaning | Example |
+|---|---|---|
+| `-m` / `--model` | The model's ID **as that provider spells it** | `qwen/qwen3-8b` (OpenRouter style) |
+| `-b` / `--api-base-url` | The provider's base URL | `https://openrouter.ai/api/v1` |
+| `-k` / `--api-key-var` | **Name** of the env var holding your key | `OPENROUTER_API_KEY` |
+
+Common base URLs (check each provider's docs, since these can change):
+
+| Provider | Base URL |
+|---|---|
+| OpenRouter | `https://openrouter.ai/api/v1` |
+| Prime Inference | `https://api.pinference.ai/api/v1` |
+| Together | `https://api.together.xyz/v1` |
+| Groq | `https://api.groq.com/openai/v1` |
+| Local vLLM / Ollama server | `http://127.0.0.1:8000/v1` (vLLM) / `http://localhost:11434/v1` (Ollama) |
+
+Model IDs differ between providers. Look up the exact ID on the provider's model page. `qwen/qwen3-8b` in
+these notes is just an example; I haven't confirmed which providers offer it.
+
+If you leave out `-b` and `-k`, single-benchmark runs default to **OpenAI's own API** with
+`OPENAI_API_KEY` (shown as the default in `medarc-eval medqa --help`).
+
+---
+
+## 5. Running MedQA on a small number of questions
+
+MedQA = US medical licensing exam (USMLE) style questions with 4 options. The model must pick a letter, and
+grading is automatic (right or wrong). **No grader model is involved**, so the only cost is the tested model.
+The full test set has 1,273 questions.
+
+**Step 1: preview (free, makes no API calls):**
+
+```bash
+cd ~/medbench-project/medmarks
+uv run medarc-eval medqa \
+  -m qwen/qwen3-8b \
+  -b https://openrouter.ai/api/v1 \
+  -k OPENROUTER_API_KEY \
+  -n 10 -r 1 \
+  --dry-run
+```
+
+**Step 2: real run (costs money, needs the key set):** the same command without `--dry-run`.
+
+Flags:
+
+- `-n 10`: number of questions (`-n -1` = all 1,273).
+- `-r 1`: answers per question. ⚠️ **The real default is 3**, even though the docs say 1, so without `-r 1`
+  you pay for 3× the calls. The official Medmarks suite uses 1.
+- `--sampling-args '{"reasoning": {"effort": "medium"}}'`: sets the reasoning effort (`low` / `medium` /
+  `high`) for reasoning models like gpt-oss. **There is no dedicated flag for this.** Without it, no reasoning
+  setting is sent and the provider's default is used (unknown, and it can change), so always set it
+  explicitly for comparable results. Verified 2026-11-11: the dry run shows it under
+  `sampling_args.extra_body.reasoning`, and a test against a local fake server confirmed the actual request
+  to OpenRouter contains `"reasoning": {"effort": "medium"}`. It works the same for `medarc-eval healthbench`
+  (it applies only to the tested model; the grader has its own built-in settings).
+- `-c 4`: optional, number of requests sent at the same time (default 32). Lower it if the provider
+  rate-limits you (errors mentioning "429" or "rate limit").
+- MedQA-specific options (from `medarc-eval medqa --help`):
+  - `--use-think`: let reasoning models think before answering
+  - `--shuffle-answers --shuffle-seed 1618`: shuffle the A–D order (robustness test)
+  - `--answer-format {xml,boxed,json}`: how the model is asked to format its answer (default `xml`)
+  - `--system-prompt "..."`: custom system prompt
+
+---
+
+## 6. Running HealthBench on a small number of conversations
+
+HealthBench = health conversations where the model writes a free-text reply. Doctors wrote a **rubric**
+(a checklist of criteria, each worth positive or negative points) for each conversation. A separate
+**grader model** (also called the "judge") reads the reply and decides, criterion by criterion, whether it
+was met. Score = points earned ÷ maximum possible points, from 0 to 1 (`environments/healthbench/README.md`).
+
+Datasets (`--difficulty`): `all` (5,000 conversations, default), `hard` (1,000), `consensus` (3,670).
+
+### Which grader is the default?
+
+| Source | Says |
+|---|---|
+| `environments/healthbench/README.md` | `gpt-4o-mini` (**outdated**) |
+| `environments/healthbench/healthbench.py`, `load_environment()` | **`openai/gpt-5-mini`** ← what actually runs |
+| `medarc-eval healthbench --help` | `openai/gpt-5-mini` |
+| Official suite `configs/medmarks-open_ended.toml` | `openai/gpt-5-mini` hosted on Prime Inference (`https://api.pinference.ai/api/v1`) |
+
+**The default grader is `openai/gpt-5-mini`**, with no default URL. If you don't set `--judge-base-url`, the
+grader request goes to OpenAI's API (or to `OPENAI_BASE_URL` if set). The `openai/` prefix is how routers
+like Prime Inference and OpenRouter name models. OpenAI's own API normally expects plain `gpt-5-mini`, so
+the default likely only works with a router URL. Always set the grader's model and URL explicitly.
+
+### How to change the grader
+
+```
+--judge-model <model id>        # which model grades
+--judge-base-url <url>          # where that model is hosted
+JUDGE_API_KEY=<key>             # env var with the key for that host
+--judge-timeout 300             # seconds per grader call (default 300)
+--max-parallel-judges 3         # rubric criteria graded at once per conversation (default 3)
+```
+
+⚠️ **Only certain grader names are accepted.** The code has a built-in list of grader models with their
+recommended settings (`_JUDGE_DEFAULTS` in `medarc_verifiers/utils/judge_helpers.py`). If the name doesn't
+match a family on that list, the run stops with
+`KeyError: No sampling defaults available for judge '<name>'`. Accepted families (matching ignores case and
+any `provider/` prefix):
+
+`gpt-4o`, `gpt-4.1` (incl. `-mini`), `gpt-5`, `gpt-5.1`, `gpt-5.2` (incl. `-mini`/`-nano`), `gpt-oss`,
+`claude-4.0`, `claude-4.5`, `gemini-2.5`, `gemini-3`, `grok-4`, `grok-4.1`, `deepseek-r1`, `glm-4.5`,
+`glm-4.6`, `glm-4.7`, `kimi-k2-thinking`, `qwen3-thinking`, `qwen3-max`
+
+So **`openai/gpt-oss-120b`** (an open-weight model) would work as a grader, but e.g. a Llama model would not.
+You can give several graders at once, but cost multiplies by the number of graders.
+
+**Important for your comparison:** keep the grader the same for every model you test. Scores from
+different graders are not comparable.
+
+### Commands
+
+**Step 1: preview (free):**
+
+```bash
+cd ~/medbench-project/medmarks
+uv run medarc-eval healthbench \
+  -m qwen/qwen3-8b \
+  -b https://openrouter.ai/api/v1 \
+  -k OPENROUTER_API_KEY \
+  -n 3 -r 1 \
+  --judge-model openai/gpt-4.1-mini \
+  --judge-base-url https://openrouter.ai/api/v1 \
+  --dry-run
+```
+
+**Step 2: real run (costs money):** set both keys, then run the same command without `--dry-run`:
+
+```bash
+export OPENROUTER_API_KEY="..."            # for the tested model
+export JUDGE_API_KEY="$OPENROUTER_API_KEY" # grader is on OpenRouter too in this example
+```
+
+(`openai/gpt-4.1-mini` is just an example grader that is on the accepted list. Swap in your choice.)
+
+### Cost warning
+
+Each conversation costs **1 call to your model + 1 grader call per rubric criterion**. HealthBench rubrics
+average roughly 10 criteria, so `-n 3` ≈ 3 model calls + ~30 grader calls. Grader calls are usually most of
+the cost. Start with `-n 3`, check the bill on the provider's dashboard, then scale up.
+
+### Choosing conversations at random (local change: `--sample-seed`)
+
+Out of the box, `-n N` always takes the **first** N conversations in the dataset's stored order; the tool has
+no random/seed option (checked 2026-11-11: `verifiers` has a seeded shuffle, but `medarc-eval` never passes
+a seed). So I added one:
+
+- **Change:** `environments/healthbench/healthbench.py`, `load_environment()` gets a new optional
+  `sample_seed` argument. If set, the full dataset is shuffled with that seed before `-n` takes the first N.
+  If not set, nothing changes. Because HealthBench is installed in editable mode, the change takes effect
+  without reinstalling.
+- **Use:** `--sample-seed 2026` (the tool exposes it automatically; `--env-arg sample_seed=2026` also works).
+- **Saved in git:** branch `local/healthbench-sample-seed` in `medmarks/` (one commit on top of upstream
+  `154710b`), plus a copy of the patch in `patches/0001-healthbench-sample-seed.patch` next to this file.
+- **Reapply after updating Medmarks:** `cd medmarks && git pull` on `main`, then
+  `git switch local/healthbench-sample-seed && git rebase main`, or on a fresh clone:
+  `git am ../patches/0001-healthbench-sample-seed.patch`. Then re-run the check below.
+- **Checked (free, no API calls, 2026-11-11):** seed 2026 picks the same 20 conversations in the same order on
+  two separate runs; without a seed, `-n 20` still equals the dataset's first 20 (and its first 3 match the
+  earlier runs). The check script loads the environment exactly as `medarc-eval` does and calls
+  `get_eval_dataset(n)`.
+- **Seed 2026, first 20:** 182 criteria (avg 9.1, max 16); themes: global_health 5, communication 4,
+  hedging 4, emergency_referrals 3, health_data_tasks 2, complex_responses 2 (no context_seeking).
+  Each result row records `info.prompt_id`, so the selection can always be verified afterwards.
+
+### Using two graders at once
+
+Give `--judge-model` once per grader; one `--judge-base-url` is reused for all of them
+(`normalize_judge_endpoints` in `medarc_verifiers/judging/multi_judge.py`). For every criterion, all graders
+are asked at the same time, so `--max-parallel-judges 1` still means one call **per grader** in flight.
+
+- The reported score is a **blend**: for each criterion, the points are averaged across graders (one says met,
+  the other not → half points). There is no per-grader headline score.
+- Each grader's own verdicts are saved in `info.judge_feedback[].judges[]` (one entry per grader, with a
+  `raw` reply per criterion), so per-grader scores and agreement can be computed afterwards.
+- A failed call for a grader counts as "not met" for that grader (see section 8).
+
+---
+
+## 7. Where results go
+
+- Single-benchmark runs (`medarc-eval medqa …`, `medarc-eval healthbench …`): saved by the underlying
+  `verifiers` library (`--save-results` is on by default) inside the benchmark's own folder, **not** in `runs/`:
+
+  ```
+  medmarks/environments/<benchmark>/outputs/evals/<benchmark>--<model with / replaced by -->/<random run id>/
+  ```
+
+  Confirmed on the first real run (2026-11-11, MedQA, `openai/gpt-oss-20b`, `-n 10 -r 1`):
+  `medmarks/environments/medqa/outputs/evals/medqa--openai--gpt-oss-20b/a5388508/`. The run log prints this
+  path in a line starting `Saving results to`. Each run folder contains:
+  - `results.jsonl`: one line per answer (question, model's reasoning and answer, correct answer, score,
+    token counts, timing)
+  - `metadata.json`: run summary (settings, overall score, total time, average tokens per answer)
+  - `env_server.log`, `env_worker_0.log`: internal logs
+- Suite runs (`medarc-eval bench`): `runs/evals/<model>/<env>/<variant>/results.jsonl` + `metadata.json`.
+- Turn results into tables: `uv run medarc-eval process --runs-dir runs/evals` → `runs/processed/`.
+
+For HealthBench, add `--make-dataset` to also record per-criterion results (met or not, plus the grader's
+explanation). This is useful for showing *why* a model lost points.
+
+---
+
+## 8. Project rules
+
+**Blank answers:** If a model returns a blank final answer, retry that question once. If it is still blank,
+count it as wrong. Report the number of blank answers per model.
+
+How to apply this with the current tool (checked in the code, 2026-11-11):
+- The tool does **not** retry blank answers by itself. `--rollout-max-retries` only retries when a request
+  *errors*; a blank reply is not an error, so it is simply graded (MedQA marks it wrong).
+- So after each run, check `results.jsonl` for answers whose final `content` is empty, re-run just those
+  questions once, and record the result.
+- When counting unreadable answers, use the benchmark's own reader, not a strict pattern match: gpt-oss
+  often writes `<answer>D. Cross-linking of DNA</answer>` (letter + text), which the grader accepts.
+
+**Known case:** MedQA run `2be78da2` (gpt-oss-20b, medium reasoning, 100 questions): question 35 came back
+with an empty final answer. Its reasoning (stored separately) ended "Thus answer A", which was correct, and it
+used only 326 tokens, so it was not cut off for length. It was graded wrong. 1 blank out of 100. This run was
+before the rule existed, so that question has not been retried.
+
+**HealthBench grader failures:** A HealthBench run counts only if every grader call succeeded. After every
+run, count the failed grader calls first. If any failed, the scores can't be used.
+
+How to count them: in `results.jsonl`, each conversation has `info.judge_feedback[].judges[]` with a `raw`
+list (one grader reply per criterion; `null` = the call failed) and an `error` list (`null` if none
+failed). Also check `env_worker_0.log` for `429` / `Rate limit`. **Do not rely on `avg_error` in
+`metadata.json`:** it only covers the tested model, and it showed `0.0` even when a third of the grader
+calls had failed.
+
+**Known case (OpenRouter rate limit):** HealthBench run `4d34194c` (2026-11-11, gpt-oss-20b, 3
+conversations, grader `openai/gpt-4.1` on OpenRouter, default concurrency). 11 of 31 grader calls failed
+with `Error code: 429 - Rate limit exceeded: new-account-rpm/openai/gpt-4.1 … new accounts are limited to
+20 requests per minute for this model`. The tool did **not** retry them and silently scored each as
+"criterion not met" (conversation 1 got 0.0 because all 10 of its grader calls failed). The run's
+reported 0.648 is invalid.
+- Cause: by default up to 32 conversations are graded at once, each with up to 3 grader calls at a time
+  (`--max-parallel-judges` defaults to 3 in `healthbench.py`), which bursts past 20 requests/minute.
+- Fix: add `-c 1 --max-parallel-judges 1` (one conversation and one grader call at a time). Slower, and
+  still may hit the limit if each grader call finishes in under ~3 seconds, so always count failures.
+- `GET https://openrouter.ai/api/v1/key` (free) shows spending limits but **not** this per-model
+  new-account limit; its `rate_limit` field is deprecated.
+
+**Known case 2: `-c 1 --max-parallel-judges 1` is NOT enough.** HealthBench pilot run `56b20bc8`
+(2026-11-11): gpt-oss-20b (medium reasoning), 20 conversations picked with `--sample-seed 2026`, two graders
+(`openai/gpt-4.1` + `openai/gpt-4.1-mini`, both on OpenRouter), `-c 1 --max-parallel-judges 1`.
+- **gpt-4.1: 15 of 182 grader calls failed** with the same 20-requests/minute new-account 429, in bursts
+  around 17:50–17:51 and 17:54, spread over conversations #6, #7, #14, #15, #16 (numbered 1–20 as in the
+  sample table in section 6; `example_id` in the results counts from 0, so #6 = `example_id` 5).
+  **gpt-4.1-mini: 0 of 182 failed.** 0 blank replies from the tested model.
+- Why: grader calls came back faster (~1–1.5 s each) than in earlier runs, so even one call at a time went
+  over 20/minute during conversations with many criteria. The tool has no setting to pause between calls.
+- Run time 9 min 11 s (550.6 s; ~27.5 s per conversation). Cost **≈ $0.865** (key usage $0.24605 before →
+  $1.11101 once billing had caught up). The reading right after the run said $1.04644 ($0.800), which was
+  ~6.5 cents short; see "OpenRouter usage lags" in section 9.
+- **The 15 failed gpt-4.1 criteria were re-graded separately** (not by `medarc-eval`): a script sent only
+  those 15 prompts to `openai/gpt-4.1`, ~6 s apart, waiting and retrying on rejection. It builds each prompt
+  and reads each reply with the tool's own code (`_format_prompt_to_judge`, `HEALTHBENCH_JUDGE_TEMPLATE`,
+  `_parse_json`) and sends it through the tool's own grader object (temperature 0.5, top_p 1.0). Before
+  any paid call it was checked against a local fake server: all 15 prompts were byte-identical to what the
+  tool itself sends. The original `results.jsonl` was not modified (checksum verified); new verdicts are in
+  `medmarks/environments/healthbench/outputs/regrades/56b20bc8__openai-gpt-4.1__regrade.jsonl`.
+- **Re-grade outcome (2026-11-11 18:21–18:23):** 15 of 15 succeeded, 0 rate-limit rejections; one criterion
+  (#6, criterion 8) first returned an unreadable reply and succeeded on the second try. Took ~2 min.
+  Cost ≈ **$0.0466** (usage $1.11101 before → $1.15420 one minute after → $1.15758 five minutes after).
+- **Final pilot results, all 182 criteria graded by both graders:** gpt-4.1 **0.507**, gpt-4.1-mini
+  **0.607**; graders agreed on **81.3%** of criteria (148/182), most disagreements on `completeness`
+  (21 of 79). The tool's own blended `avg_reward` (0.550) was computed with the 15 failures counted as
+  "not met", so use the per-grader scores above instead.
+- Note: the re-graded verdicts were produced ~35 minutes after the original run, by the same grader and
+  settings. The grader uses temperature 0.5, so a few verdicts could differ from what it would have said
+  in the original run; this is the same randomness as in any run.
+
+### Scripts (`~/medbench-project/scripts/`)
+
+Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except where noted).
+
+| Script | What it does | Cost |
+|---|---|---|
+| `check_sample.py <seed or none> <n> <out.json>` | Lists which conversations `-n` would pick (IDs, themes, criteria counts), using the tool's own loader | Free |
+| `regrade_failed.py list <run_dir>` | Lists the failed gpt-4.1 grader calls in a run and prints one full grader prompt | Free |
+| `regrade_failed.py verify <run_dir> <mock_url> <capture_file>` | Runs the tool's own grading code against a local fake server (start `mock_judge_server.py <port> <capture_file>` first) and checks the rebuilt prompts are byte-identical | Free |
+| `regrade_failed.py regrade <run_dir> <out_file>` | Re-sends only the failed criteria to the real grader, ~6 s apart, retrying on rejection; writes a new file, never touches the run | **Paid** |
+| `analyze_two_judges.py <run_dir> <worker_log> [<regrade_file>]` | Per-grader failures, blank replies, per-grader scores (tool's formula and parser), agreement by axis, criteria and token averages. Run from `medmarks/environments/healthbench/` with `uv run --project ~/medbench-project/medmarks python ~/medbench-project/scripts/analyze_two_judges.py …` so it can import the tool's `healthbench` module | Free |
+
+`regrade_failed.py` currently re-grades **gpt-4.1** only (the `JUDGE` constant at the top); change it to
+re-grade a different grader.
+
+---
+
+## 9. Gotchas found while reading the code
+
+1. **`-r` defaults to 3, not 1.** Always pass `-r 1` unless you want repeated samples.
+2. **The HealthBench README's default grader (`gpt-4o-mini`) is stale.** The code uses `openai/gpt-5-mini`.
+3. **Grader names must be on the built-in list** (section 6), or the run crashes.
+4. **Environment name comes first:** `medarc-eval medqa --verbose` works, `medarc-eval --verbose medqa`
+   doesn't.
+5. **Run from inside `medmarks/`**, or the tool won't find `environments/` and `configs/`.
+6. `--dry-run` is the safe way to check any command: it prints the resolved settings and exits before
+   contacting any API (`medarc_verifiers/cli/_single_run.py`).
+7. **HealthBench grader calls that fail are not retried and are scored as "not met"**, with no error in
+   `metadata.json`. See section 8 for how to count them and the OpenRouter rate-limit fix.
+8. **OpenRouter usage lags.** The key's `usage` (from `GET https://openrouter.ai/api/v1/key`) can be several
+   cents short right after a run: after the pilot it read $1.04644, and only later $1.11101, which matched
+   OpenRouter's Activity page ($1.11 total, 536 requests = every successful call so far). To get a run's
+   exact cost, read the usage just before the run and again **a few minutes after** it (or check the
+   Activity page), not immediately after.
+
+---
+
+## Glossary
+
+- **Benchmark:** a fixed set of test questions used to compare models.
+- **API (Application Programming Interface):** a way for a program to send requests to a service over the
+  internet. Here, sending a question to a model and getting its answer back.
+- **API key:** a secret password that identifies you to a paid API, so the provider knows whom to bill.
+- **Environment variable:** a named value stored in your terminal session (e.g. `OPENROUTER_API_KEY`) that
+  programs can read. It keeps secrets out of your code and files.
+- **Inference provider:** a company that runs AI models on its servers and charges per use.
+- **OpenAI-compatible API:** an API that accepts the same request format as OpenAI's, so tools built for
+  OpenAI work with it by changing only the URL and key.
+- **Base URL:** the web address a tool sends API requests to.
+- **Judge / grader (LLM-as-a-judge):** an AI model that scores another model's free-text answers.
+- **Rubric:** a checklist of criteria, each worth points, used to score an answer.
+- **Rollout:** one attempt by the model at one question (`-r` sets how many per question).
+- **Dry run:** a preview that shows what would happen without actually doing it.
+- **Virtual environment (`.venv`):** a private folder of Python packages for one project, so it doesn't
+  conflict with others.
+- **uv:** a fast tool that installs Python and Python packages.
+- **Token:** a chunk of text (roughly ¾ of a word). Providers bill by tokens in and out.

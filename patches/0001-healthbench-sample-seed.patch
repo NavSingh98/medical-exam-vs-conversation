@@ -1,0 +1,44 @@
+From 0d31cad9fca1f6f12b3ea78024c00ca7b886a647 Mon Sep 17 00:00:00 2001
+From: navsingh <navsingh964@gmail.com>
+Date: Wed, 11 Nov 2026 13:01:08 -0500
+Subject: [PATCH] healthbench: add optional sample_seed for reproducible random
+ sampling
+
+Out of the box, -n N always takes the first N conversations. When
+sample_seed is set, shuffle the full dataset with that seed first, so
+-n N picks a reproducible random N. Default None leaves the original
+order unchanged. Exposed on the CLI as --sample-seed.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ environments/healthbench/healthbench.py | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/environments/healthbench/healthbench.py b/environments/healthbench/healthbench.py
+index 9faba3b..7154574 100644
+--- a/environments/healthbench/healthbench.py
++++ b/environments/healthbench/healthbench.py
+@@ -89,6 +89,7 @@ def load_environment(
+     make_dataset: bool = False,
+     judge_timeout: int | None = 300,
+     max_parallel_judges: int | None = None,
++    sample_seed: int | None = None,
+     **kwargs,
+ ) -> SingleTurnEnv:
+     try:
+@@ -98,6 +99,12 @@ def load_environment(
+     except KeyError:
+         raise ValueError(f"Invalid difficulty: {difficulty}")
+ 
++    # Local addition: seeded random sampling. When sample_seed is set, shuffle the full dataset with that
++    # seed so `-n N` takes a reproducible random N conversations instead of the first N.
++    # Default None leaves the original order untouched.
++    if sample_seed is not None:
++        dataset = dataset.shuffle(seed=int(sample_seed))
++
+     multi_judge = MultiJudge.from_env_args(
+         judge_model=judge_model,
+         judge_base_url=judge_base_url,
+-- 
+2.53.0
+
