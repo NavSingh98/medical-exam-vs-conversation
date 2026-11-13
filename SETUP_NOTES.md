@@ -20,13 +20,28 @@ the code is what actually runs.
   - With all 182 criteria graded: gpt-4.1 **0.507**, gpt-4.1-mini **0.607**, agreement **81.3%**. Details in
     section 8, "Known case 2".
 
-**Pending decisions:**
-1. **Grader** for the full comparison (must stay the same for every model):
-   - `openai/gpt-4.1`: stricter, ~0.42 ¢/call, and hits the new-account 20 requests/minute limit even
-     at `-c 1 --max-parallel-judges 1`;
-   - `openai/gpt-4.1-mini`: ~0.08 ¢/call (about 5× cheaper), 0 failures so far; or
-   - **mini plus a gpt-4.1 check on a subset** of conversations, to measure how far mini's verdicts drift.
-2. **Option B vs Option C**: *(not yet described in these notes. Write down what each option is.)*
+**Decided (2026-11-13): plan for the full study**
+- **Option B (skill breakdown):** about 8 open models (possibly 10 if gpt-4.1's rate limit is solved).
+  Question: which HealthBench axes (accuracy, completeness, communication quality, context awareness,
+  instruction following) does MedQA predict, and which does it miss? Working hypothesis: MedQA predicts
+  accuracy better than completeness, because MedQA tests recognition (pick from 4 options) while
+  HealthBench tests recall (the model must know what to include on its own).
+- **Option C (matched pairs) is folded in:** include pairs of models with nearly the same MedQA score and
+  report whether they differ on HealthBench.
+- **Not chosen: Option A** (overall MedQA vs HealthBench correlation only), because prior work already
+  covers the broad question.
+- **Graders:** `openai/gpt-4.1` (main) and `openai/gpt-4.1-mini` (robustness check), both grading every
+  conversation, on the same replies.
+- **Budget:** up to $500 total. Estimate about $220 for 8 models with both graders on 500 conversations each.
+
+**Pending:**
+1. Solve gpt-4.1's 20 requests/minute limit.
+2. Pick the model list.
+3. Set the full-study sample (number of conversations, seed, full MedQA).
+4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
+5. Retry MedQA Q35.
+6. Confirm the HealthBench mirror matches OpenAI's official data.
+7. Raise credits and the key limit.
 
 ### Cost so far (OpenRouter Activity page, all runs to 2026-11-11)
 
