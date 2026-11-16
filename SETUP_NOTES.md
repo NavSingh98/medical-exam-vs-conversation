@@ -66,6 +66,20 @@ cross-process code that is hard to test. Covered by the pre-run checklist (secti
 - **Pre-run checklist (section 8):** after the first paid call for each model, confirm on the OpenRouter
   Activity page that the pinned provider answered.
 
+**Decided (2026-11-16, evening): final pool of 10 and reasoning settings** (pin table in
+`notes/model_candidates_2026-11-16.md`, Part 3 §3).
+- **DeepSeek V3.2** (`deepseek/deepseek-v3.2`) replaces Qwen3 Thinking, on GMICloud fp8, with reasoning **ON**.
+- **gpt-oss-120b on Crusoe bf16 and gpt-oss-20b on DeepInfra bf16**, so both gpt-oss models use the same
+  number format. Both at reasoning effort **medium**.
+- **Non-reasoning models:** reasoning setting recorded as "none (non-reasoning model)".
+
+**Smoke test (2026-11-16, 22:16–22:28 UTC):** MedQA first 20 questions, all 10 pinned models
+(`scripts/smoke_medqa_2026-11-16.sh`; results in the notes file, Part 4). **8 of 10 worked** with 0 blank
+answers. **Failed, not retried:** gpt-oss-20b on DeepInfra bf16 (20/20 `429 - Provider returned error`) and
+DeepSeek V3.2 on GMICloud fp8 with reasoning on (20/20 `400 - Provider returned error`); the cause is unknown
+because the tool doesn't save the provider's message. Cost $0.0539 (key usage $1.157583421 → $1.211466871).
+Full-MedQA estimate for all 10 ≈ $4.49, more than the $3.79 left on the key.
+
 **Pending:**
 1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
    it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*
@@ -522,6 +536,8 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `test_grader_failures.py <run_dir> <work_dir>` | Tests `grader_failures.py` on a doctored **copy** of a run's results in `<work_dir>` (checks the real file is unchanged) | Free |
 | `mock_judge_server_flaky.py <port> <log> [options]` | Fake server that can reject (429/any status, with `Retry-After`), enforce a per-minute limit, or send unreadable replies; `--help` lists options | Free |
 | `test_grader_guard.py <pilot_run_dir> <work_dir>` | Tests for the grader guard against the flaky fake server, using a saved run's replies. Run from `medmarks/environments/healthbench/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1` | Free |
+| `smoke_medqa_2026-11-16.sh <log_dir>` | Runs the 10 pinned MedQA smoke commands (first 20 questions each), one model at a time, no retries; logs start/end/exit per model. Run from anywhere | **Paid** (~$0.05) |
+| `smoke_report.py <log_dir> <since_iso_utc>` | Report for those smoke runs: request errors, blank/unreadable answers (benchmark's own parser), average tokens, full-MedQA cost at pinned prices, scores last. Run from `medmarks/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 uv run python ../scripts/smoke_report.py …` | Free |
 
 `regrade_failed.py` currently re-grades **gpt-4.1** only (the `JUDGE` constant at the top); change it to
 re-grade a different grader. It picks up the guard's `failed` flags (incl. unreadable replies) when present.

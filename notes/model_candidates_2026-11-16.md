@@ -270,24 +270,40 @@ format answered. The full study will re-run it pinned anyway.
 
 ## 3. Final pin table (10 models)
 
-Pass the `provider` block inside `--sampling-args`, next to any reasoning setting. Example for gpt-oss-120b:
+*Updated 2026-11-16 evening to the final decisions: DeepSeek V3.2 replaces Qwen3 Thinking (reasoning ON);
+gpt-oss-120b on Crusoe bf16 and gpt-oss-20b on DeepInfra bf16, both at effort medium; non-reasoning models
+recorded as "none (non-reasoning model)".*
+
+Pass the `provider` block and the reasoning setting together in `--sampling-args`. Example for gpt-oss-120b:
 
 ```bash
 --sampling-args '{"reasoning": {"effort": "medium"}, "provider": {"order": ["crusoe"], "allow_fallbacks": false, "quantizations": ["bf16"]}}'
 ```
 
-| # | Model (OpenRouter ID) | `provider` block | Price in / out ($/M) | Max output | 24 h uptime | Deviation from release |
-|---|---|---|---|---|---|---|
-| 1 | `openai/gpt-oss-120b` | `{"order": ["crusoe"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | 0.05 / 0.25 | 117,964 | 100% | none (MXFP4 upcast to bf16, lossless) |
-| 2 | `openai/gpt-oss-20b` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["fp4"]}` | 0.03 / 0.13 | 117,964 | 100% | "fp4" may be NVFP4 rather than the release's MXFP4 (can't tell) |
-| 3 | `deepseek/deepseek-v3.2` | `{"order": ["gmicloud"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | 0.2088 / 0.3096 | 147,456 | 100% | none |
-| 4 | `meta-llama/llama-3.3-70b-instruct` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["fp16"]}` | 0.71 / 0.71 | 115,200 | 100% | fp16 vs BF16 release (accepted) |
-| 5 | `mistralai/mistral-large-2512` | `{"order": ["mistral"], "allow_fallbacks": false, "quantizations": ["unknown"]}` | 0.50 / 1.50 (zdr) or 0.55 / 1.65 (eu) | 209,715 | 99.93% / 99.38% | precision not stated; release FP8 (accepted) |
-| 6 | `deepseek/deepseek-chat-v3-0324` | `{"order": ["gmicloud"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | 0.29 / 1.14 | 115,200 | 100% | none |
-| 7 | `google/gemma-3-27b-it` | `{"order": ["nebius"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | 0.10 / 0.30 | 99,000 | 99.64% | fp8 vs BF16 release (accepted) |
-| 8 | `mistralai/mistral-small-3.2-24b-instruct` | `{"order": ["mistral"], "allow_fallbacks": false, "quantizations": ["unknown"]}` | 0.10 / 0.30 | 26,214 (32k context) | 99.03% | precision not stated; release BF16 (accepted) |
-| 9 | `meta-llama/llama-3.1-8b-instruct` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | 0.22 / 0.22 | 117,964 | 100% | none |
-| 10 | `google/gemma-3-4b-it` | `{"order": ["deepinfra"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | 0.05 / 0.10 (base tier) | 16,384 (base tier) | 100% | none |
+| # | Model (OpenRouter ID) | `provider` block | Reasoning setting | Price in / out ($/M) | Max output | 24 h uptime | Deviation from release |
+|---|---|---|---|---|---|---|---|
+| 1 | `openai/gpt-oss-120b` | `{"order": ["crusoe"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | `{"effort": "medium"}` | 0.05 / 0.25 | 117,964 | 100% | none (MXFP4 upcast to bf16, lossless) |
+| 2 | `openai/gpt-oss-20b` | `{"order": ["deepinfra"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | `{"effort": "medium"}` | 0.03 / 0.14 | 117,964 | 99.67% | none (MXFP4 upcast to bf16, lossless) |
+| 3 | `deepseek/deepseek-v3.2` | `{"order": ["gmicloud"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | `{"enabled": true}` (ON) | 0.2088 / 0.3096 | 147,456 | 100% | none |
+| 4 | `meta-llama/llama-3.3-70b-instruct` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["fp16"]}` | none (non-reasoning model) | 0.71 / 0.71 | 115,200 | 100% | fp16 vs BF16 release (accepted) |
+| 5 | `mistralai/mistral-large-2512` | `{"order": ["mistral"], "allow_fallbacks": false, "quantizations": ["unknown"]}` | none (non-reasoning model) | 0.50 / 1.50 (zdr) or 0.55 / 1.65 (eu) | 209,715 | 99.93% / 99.38% | precision not stated; release FP8 (accepted) |
+| 6 | `deepseek/deepseek-chat-v3-0324` | `{"order": ["gmicloud"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | none (non-reasoning model) | 0.29 / 1.14 | 115,200 | 100% | none |
+| 7 | `google/gemma-3-27b-it` | `{"order": ["nebius"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | none (non-reasoning model) | 0.10 / 0.30 | 99,000 | 99.64% | fp8 vs BF16 release (accepted) |
+| 8 | `mistralai/mistral-small-3.2-24b-instruct` | `{"order": ["mistral"], "allow_fallbacks": false, "quantizations": ["unknown"]}` | none (non-reasoning model) | 0.10 / 0.30 | 26,214 (32k context) | 99.03% | precision not stated; release BF16 (accepted) |
+| 9 | `meta-llama/llama-3.1-8b-instruct` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | none (non-reasoning model) | 0.22 / 0.22 | 117,964 | 100% | none |
+| 10 | `google/gemma-3-4b-it` | `{"order": ["deepinfra"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | none (non-reasoning model) | 0.05 / 0.10 (base tier) | 16,384 (base tier) | 100% | none |
+
+"none (non-reasoning model)" = no `reasoning` key is sent. These models have no reasoning parameter on
+OpenRouter (Part 1 table).
+
+DeepSeek V3.2's reasoning switch: OpenRouter's public model list gives it `"reasoning": {"mandatory": false,
+"default_enabled": false}` and no effort levels. So reasoning is **off unless we send it**, and only on/off
+applies. OpenRouter's reasoning docs: `"enabled": true` "Enables reasoning at the "medium" effort level with no
+exclusions". gpt-oss lists `mandatory: true`, efforts `high/medium/low`, default `medium`.
+
+gpt-oss-20b on DeepInfra: DeepInfra has two bf16 endpoints for it, `deepinfra/bf16` (99.67%, 0.03 / 0.14) and
+`deepinfra/bf16/flex` (81.82%, 0.024 / 0.112). Same provider, same weights, same precision, so either one
+satisfies the policy. The pin can't choose between the speed tiers.
 
 Why these choices where there was a choice:
 - **Gemma 3 27B → Nebius**, "the most reliable fp8 provider". DeepInfra's flex tier shows 100% for 24 h, but it
@@ -341,3 +357,93 @@ tokens, which are billed. Check: those totals at the list price of the time (0.0
 ⚠ Both figures exceed what's left on the key ($3.84 of the $5 limit at 21:04 UTC today), so pending item 7
 (raise credits and the key limit) must come before the full MedQA runs. A 20–50-question pinned smoke run per
 model would replace these guesses with measured token counts at a few cents each.
+
+---
+
+# Part 4 (2026-11-16, 22:16–22:28 UTC): paid MedQA smoke test, first 20 questions
+
+Script: `scripts/smoke_medqa_2026-11-16.sh` (the 10 commands exactly as approved, one model at a time,
+`-n 20 -r 1 -c 4`, `MEDARC_INCLUDE_USAGE=true`, no retries in the script). Report: `scripts/smoke_report.py`.
+Before the paid run, the same 10 settings were sent to the local fake server: every request carried exactly
+its pinned `provider` and `reasoning`, on the same 20 questions as pilot run `2be78da2` (example_id 0–19).
+
+Note: medarc-eval's HTTP client retries a request by itself up to **10 times** on 429 / 5xx / connection errors
+(`ClientConfig.max_retries = 10` in verifiers, used when `--http-max-retries` isn't given). It does not retry
+400/404. The pilot runs had the same default.
+
+## 1. Request errors / rejected provider settings
+
+| Model | Run | Result |
+|---|---|---|
+| gpt-oss-120b (Crusoe bf16) | `b3604e03` | ✅ 20/20, no errors |
+| **gpt-oss-20b (DeepInfra bf16)** | `8a42f8eb` | ❌ **20/20 failed: `429 - Provider returned error`** (rate limit from the provider). Took 4 min 49 s, consistent with the client's automatic retries |
+| **DeepSeek V3.2 (GMICloud fp8, reasoning on)** | `942498da` | ❌ **20/20 failed: `400 - Provider returned error`** (the request was rejected) |
+| Llama 3.3 70B (CoreWeave fp16) | `ff8cf0f0` | ✅ 20/20 |
+| Mistral Large 3 (Mistral, unknown) | `4f52d053` | ✅ 20/20 (`quantizations: ["unknown"]` accepted) |
+| DeepSeek V3 0324 (GMICloud fp8) | `39ab5d3b` | ✅ 20/20 |
+| Gemma 3 27B (Nebius fp8) | `d6280a24` | ✅ 20/20 |
+| Mistral Small 3.2 (Mistral, unknown) | `b91f6585` | ✅ 20/20 |
+| Llama 3.1 8B (CoreWeave bf16) | `edd73f00` | ✅ 20/20 |
+| Gemma 3 4B (DeepInfra bf16) | `bd814994` | ✅ 20/20 |
+
+The tool saves only "Provider returned error"; the provider's own message (which OpenRouter sends in the error
+body) is not kept, so the cause of both failures is **unknown**. DeepSeek V3 0324 on the same provider
+(GMICloud fp8) worked, so the 400 is specific to V3.2 or its `reasoning: {"enabled": true}`. Not retried and
+settings not changed, as instructed. That none of the 8 working models fell back is implied by
+`allow_fallbacks: false` but **still needs checking on the Activity page** (checklist).
+
+## 2. Blank answers (not retried)
+
+All 8 working models: **0 blank, 0 unreadable** (unreadable = the benchmark's own parser finds no answer).
+gpt-oss-20b and DeepSeek V3.2 show 20/20 empty answers, but these are the failed requests above, not blank
+replies from the model.
+
+## 3. Average tokens per question (measured, 20 questions)
+
+| Model | Input | Output (avg) | Output (max) |
+|---|---|---|---|
+| gpt-oss-120b | 284.3 | 321.9 | 1,390 |
+| Llama 3.3 70B | 229.7 | 509.4 | 695 |
+| Mistral Large 3 | 220.2 | 505.9 | 1,007 |
+| DeepSeek V3 0324 | 210.8 | 513.4 | 870 |
+| Gemma 3 27B | 226.4 | 483.8 | 676 |
+| Mistral Small 3.2 | 232.2 | 421.4 | 759 |
+| Llama 3.1 8B | 230.7 | 496.0 | 696 |
+| Gemma 3 4B | 226.4 | 457.8 | 655 |
+| gpt-oss-20b | — (failed) | — | — |
+| DeepSeek V3.2 | — (failed) | — | — |
+
+## 4. Full-MedQA cost estimate (1,273 questions, pinned prices)
+
+| Model | Basis | Estimate |
+|---|---|---|
+| gpt-oss-120b | measured | $0.121 |
+| gpt-oss-20b | pilot `2be78da2` tokens (284 / 613) at DeepInfra bf16 0.03/0.14 | $0.120 |
+| DeepSeek V3.2 | **still a guess** (284 / 2,000) | $0.864 |
+| Llama 3.3 70B | measured | $0.668 |
+| Mistral Large 3 | measured, at the eu price 0.55/1.65 | $1.217 |
+| DeepSeek V3 0324 | measured | $0.823 |
+| Gemma 3 27B | measured | $0.214 |
+| Mistral Small 3.2 | measured | $0.191 |
+| Llama 3.1 8B | measured | $0.204 |
+| Gemma 3 4B | measured | $0.073 |
+| **All 10** | | **≈ $4.49** (8 measured models: $3.51) |
+
+The non-reasoning models wrote more than the assumed 400 output tokens (421–513), and gpt-oss-120b wrote about
+half of the assumed 613. Still more than the $3.79 left on the key.
+
+## 5. Key usage
+
+| When (UTC) | usage | Change |
+|---|---|---|
+| 22:16:08 (before) | $1.157583421 | |
+| 22:28:41 (right after) | $1.210907521 | +$0.053324 |
+| 22:33:45 (5 min after) | $1.211466871 | +$0.053883 total |
+
+Measured tokens × pinned prices for the 8 working models = $0.0551 (Mistral Large priced at eu). Billed: $0.0539.
+
+## 6. Scores (20 questions; too few to mean anything)
+
+gpt-oss-120b 0.90 · gpt-oss-20b 0.00 (failed) · DeepSeek V3.2 0.00 (failed) · Llama 3.3 70B 0.80 ·
+Mistral Large 3 0.85 · DeepSeek V3 0324 0.85 · Gemma 3 27B 0.80 · Mistral Small 3.2 0.75 · Llama 3.1 8B 0.55 ·
+Gemma 3 4B 0.45
