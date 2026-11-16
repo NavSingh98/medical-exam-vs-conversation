@@ -35,7 +35,8 @@ the code is what actually runs.
 - **Budget:** up to $500 total. Estimate about $220 for 8 models with both graders on 500 conversations each.
 
 **Pending:**
-1. Solve gpt-4.1's 20 requests/minute limit.
+1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
+   still to do: the safety-stop action (needs a decision: stopping cancels conversations in progress).*
 2. Pick the model list.
 3. Set the full-study sample (number of conversations, seed, full MedQA).
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
@@ -322,6 +323,35 @@ a seed). So I added one:
   hedging 4, emergency_referrals 3, health_data_tasks 2, complex_responses 2 (no context_seeking).
   Each result row records `info.prompt_id`, so the selection can always be verified afterwards.
 
+### Surviving grader rate limits (local change: grader guard)
+
+Out of the box, a grader call that fails (e.g. a 429 rate limit) is scored **"not met" with no warning**,
+and so is a reply with no readable verdict (`healthbench.py` `_judge_single_criterion` → `_parse_json("None")`
+→ `{}` → `criteria_met=False`). The OpenAI library retries a 429 only twice, 0.5–8 s apart, which is useless
+against a per-minute limit. So I added an optional guard (2026-11-16):
+
+- **Use:** `--judge-max-calls-per-minute 15 --judge-max-calls-per-minute 300 --judge-max-attempts 6`
+  (one rate per `--judge-model`, same order; here gpt-4.1 then mini). Giving either flag turns the guard on;
+  without them nothing changes (tested: identical requests, scores and output fields).
+- **What it does:** paces each grader (shared by all conversations, so it holds at any `-c`); retries 429,
+  timeouts, connection and 5xx errors, waiting for the server's `Retry-After` / `X-RateLimit-Reset` (else
+  10, 20, 40, 60 s), and after a 429 holds **all** calls to that grader; retries unreadable replies too;
+  does not retry 400/401/402/403/404. A criterion still without a verdict after the last try keeps 0 points
+  (formula unchanged) but is **flagged**: `judge_feedback[…].failed` / `failed_count` and
+  `info.grader_failures` in `results.jsonl`, plus a "score NOT final" line in the worker log.
+- **After every run:** `grader_failures.py <run_dir>` (Scripts table). Exit code 1 = re-grade first.
+- **Safety stop: detection only so far.** At 10 failures in a row, or >5% after ≥100 calls, for one grader,
+  a `SAFETY-STOP THRESHOLD REACHED` error is logged, but the run keeps going (see "Pending").
+- **Speed:** 15/min ≈ 4 s per gpt-4.1 call, and a criterion waits for both graders, so 500 conversations
+  (~4,550 criteria) ≈ 5 h per model.
+- **Saved in git:** second commit on branch `local/healthbench-sample-seed`; copy in
+  `patches/0002-healthbench-grader-pacing-retries.patch` (apply after 0001).
+- **Tested (free, 2026-11-16):** `test_grader_guard.py`, 31/31 checks, against a local fake server. End to
+  end with the real `medarc-eval`, `-c 4`, 4 conversations, fake server enforcing 20/min for gpt-4.1:
+  without the guard, 39 rejections and 13 of 33 gpt-4.1 criteria silently "not met"; with the guard
+  (15/min), 0 rejections, 0 failures, gpt-4.1 calls 4.0 s apart across 4 conversations graded at once.
+- **Pilot `56b20bc8` check:** 0 unreadable replies for either grader (only the 15 known gpt-4.1 failures).
+
 ### Using two graders at once
 
 Give `--judge-model` once per grader; one `--judge-base-url` is reused for all of them
@@ -442,8 +472,12 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `regrade_failed.py regrade <run_dir> <out_file>` | Re-sends only the failed criteria to the real grader, ~6 s apart, retrying on rejection; writes a new file, never touches the run | **Paid** |
 | `analyze_two_judges.py <run_dir> <worker_log> [<regrade_file>]` | Per-grader failures, blank replies, per-grader scores (tool's formula and parser), agreement by axis, criteria and token averages. Run from `medmarks/environments/healthbench/` with `uv run --project ~/medbench-project/medmarks python ~/medbench-project/scripts/analyze_two_judges.py …` so it can import the tool's `healthbench` module | Free |
 
+| `grader_failures.py <run_dir>` | End-of-run report: per grader, criteria with no reply or an unreadable reply, by conversation number (1..N). Exit 1 if any. Run like `analyze_two_judges.py` | Free |
+| `mock_judge_server_flaky.py <port> <log> [options]` | Fake server that can reject (429/any status, with `Retry-After`), enforce a per-minute limit, or send unreadable replies; `--help` lists options | Free |
+| `test_grader_guard.py <pilot_run_dir> <work_dir>` | Tests for the grader guard against the flaky fake server, using a saved run's replies. Run from `medmarks/environments/healthbench/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1` | Free |
+
 `regrade_failed.py` currently re-grades **gpt-4.1** only (the `JUDGE` constant at the top); change it to
-re-grade a different grader.
+re-grade a different grader. It picks up the guard's `failed` flags (incl. unreadable replies) when present.
 
 ---
 

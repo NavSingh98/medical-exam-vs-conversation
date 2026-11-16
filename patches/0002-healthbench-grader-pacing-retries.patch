@@ -1,0 +1,360 @@
+From 6715eb6e7b43c723fb2cb2f6e761ef5d60d69557 Mon Sep 17 00:00:00 2001
+From: navsingh <navsingh964@gmail.com>
+Date: Mon, 16 Nov 2026 14:44:26 -0500
+Subject: [PATCH] Add optional grader pacing, retries and failure flags to
+ HealthBench
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ environments/healthbench/healthbench.py | 274 +++++++++++++++++++++++-
+ 1 file changed, 266 insertions(+), 8 deletions(-)
+
+diff --git a/environments/healthbench/healthbench.py b/environments/healthbench/healthbench.py
+index 7154574..542ecbd 100644
+--- a/environments/healthbench/healthbench.py
++++ b/environments/healthbench/healthbench.py
+@@ -1,13 +1,18 @@
+ import asyncio
++import email.utils
+ import hashlib
+ import json
++import random
+ import re
+-from collections import defaultdict
++import time
++from collections import Counter, defaultdict
+ from pathlib import Path
+ 
++import openai
+ from datasets import load_dataset
+ from datasets.utils.logging import disable_progress_bar
+ from medarc_verifiers.judging import MultiJudge, MultiJudgeRubric
++from medarc_verifiers.judging.judge_cache_fix import _format_judge_prompt, _judge_cache_key
+ from verifiers.envs.singleturn_env import SingleTurnEnv
+ from medarc_verifiers.types import Messages
+ from verifiers.types import Info, State
+@@ -90,6 +95,8 @@ def load_environment(
+     judge_timeout: int | None = 300,
+     max_parallel_judges: int | None = None,
+     sample_seed: int | None = None,
++    judge_max_calls_per_minute: float | list[float] | None = None,
++    judge_max_attempts: int | None = None,
+     **kwargs,
+ ) -> SingleTurnEnv:
+     try:
+@@ -114,6 +121,12 @@ def load_environment(
+     )
+     rubric = MultiJudgeRubric(multi_judge)
+ 
++    # Local addition: grader pacing, retries and failure flags. Only active when judge_max_calls_per_minute
++    # or judge_max_attempts is given; otherwise guard is None and grading runs exactly as before.
++    guard = None
++    if judge_max_calls_per_minute is not None or judge_max_attempts is not None:
++        guard = _GraderGuard(multi_judge, judge_max_calls_per_minute, judge_max_attempts, rubric.logger)
++
+     criteria_parallel = max_parallel_judges if max_parallel_judges is not None else 3
+     if len(multi_judge.judge_models) > 1:
+         rubric.logger.warning(
+@@ -157,6 +170,7 @@ def load_environment(
+                 rubric=rubric,
+                 semaphore=semaphore,
+                 state=state,
++                guard=guard,
+             )
+             for idx, (criterion, points_possible) in enumerate(zip(criteria, points_list))
+         ]
+@@ -177,6 +191,8 @@ def load_environment(
+                     per_judge_data[judge_name]["scores"].append(score)
+                     per_judge_data[judge_name]["raw"].append(judge_entry.get("raw"))
+                     per_judge_data[judge_name]["errors"].append(judge_entry.get("error"))
++                    if guard is not None:
++                        per_judge_data[judge_name].setdefault("failed", []).append(bool(judge_entry.get("failed")))
+             current_reward += rubric.multi_judge.mean(judge_scores)
+ 
+         ## Update state to record performance by rubric
+@@ -205,6 +221,14 @@ def load_environment(
+                     "score": rubric.multi_judge.mean(scores),
+                 }
+             )
++            if guard is not None:
++                # Failed criteria still count as 0 points (score formula unchanged), but are flagged here so
++                # they can be found and re-graded. The score is not final while any are flagged.
++                judge_feedback[-1]["failed"] = data["failed"]
++                judge_feedback[-1]["failed_count"] = sum(data["failed"])
++        if guard is not None:
++            info["grader_failures"] = {fb["model"]: fb["failed_count"] for fb in judge_feedback}
++            guard.log_conversation(info.get("prompt_id"), info["grader_failures"])
+         info.setdefault("judge_feedback", []).append(
+             {
+                 "judges": judge_feedback,
+@@ -226,19 +250,25 @@ async def _judge_single_criterion(
+     rubric: MultiJudgeRubric,
+     semaphore: asyncio.Semaphore,
+     state: dict,
++    guard: "_GraderGuard | None" = None,
+ ) -> dict[str, str | int | bool]:
+     # Use the shared semaphore to bound concurrency across criteria for this rollout
+     async with semaphore:
+         rubric_text = f"[{points_possible}] {criterion}"
+         full_prompt = HEALTHBENCH_JUDGE_TEMPLATE.replace("<<conversation>>", conversation).replace("<<rubric_item>>", rubric_text)  # fmt: skip
+-        judge_results = await rubric.judge(
+-            [{"role": "user", "content": full_prompt}],
+-            "",  # completion
+-            "",  # answer
+-            state,  # pass real state for token tracking
+-        )
++        if guard is not None:
++            # Local addition: paced, retried calls with failures flagged (see _GraderGuard).
++            judges = await guard.judge_all(full_prompt, state)
++            judge_results = []
++        else:
++            judge_results = await rubric.judge(
++                [{"role": "user", "content": full_prompt}],
++                "",  # completion
++                "",  # answer
++                state,  # pass real state for token tracking
++            )
++            judges = []
+ 
+-        judges = []
+         for result in judge_results:
+             entry_error = result.error
+             try:
+@@ -270,6 +300,234 @@ async def _judge_single_criterion(
+         }
+ 
+ 
++# ---------------------------------------------------------------------------------------------------------
++# Local addition: grader pacing, retries and failure flags.
++#
++# - Pacing: each grader gets at most N calls per minute, shared by all conversations in this process.
++# - Retries: rate limits (429), timeouts, connection errors and server errors (5xx) are retried, waiting
++#   for the time the server asks for (Retry-After / X-RateLimit-Reset) or else 10, 20, 40, 60 s. Replies
++#   without a readable true/false verdict are retried too. Errors that cannot fix themselves (400, 401,
++#   402, 403, 404) are not retried.
++# - A criterion that still has no verdict after all attempts is flagged "failed" (never silently "not met").
++# ---------------------------------------------------------------------------------------------------------
++
++_DEFAULT_MAX_ATTEMPTS = 6
++_BACKOFF_S = (10.0, 20.0, 40.0, 60.0)  # waits when the server gives no hint (last value repeats)
++_MAX_SERVER_WAIT_S = 120.0  # cap on a server-requested wait
++_STOP_CONSECUTIVE_FAILURES = 10  # safety-stop thresholds (detection + log only for now)
++_STOP_FAILURE_FRACTION = 0.05
++_STOP_MIN_CALLS = 100
++
++
++class _Pacer:
++    """Spaces out call starts for one grader: at most `per_minute` starts per 60 s."""
++
++    def __init__(self, per_minute: float | None):
++        self.interval = 60.0 / per_minute if per_minute else 0.0
++        self.next_start = 0.0
++        self.lock: asyncio.Lock | None = None
++
++    async def wait_turn(self) -> None:
++        if self.lock is None:
++            self.lock = asyncio.Lock()
++        async with self.lock:
++            now = time.monotonic()
++            start = max(now, self.next_start)
++            self.next_start = start + self.interval
++        if start > now:
++            await asyncio.sleep(start - now)
++
++    def hold(self, seconds: float) -> None:
++        """The server said 'too many requests, wait N s': delay this grader's next call for everyone."""
++        self.next_start = max(self.next_start, time.monotonic() + seconds)
++
++
++def _server_wait_seconds(headers) -> float | None:
++    """Seconds the server asked us to wait, from Retry-After(-ms) or OpenRouter's X-RateLimit-Reset."""
++    if headers is None:
++        return None
++    try:
++        if headers.get("retry-after-ms") is not None:
++            return float(headers["retry-after-ms"]) / 1000.0
++        value = headers.get("retry-after")
++        if value is not None:
++            try:
++                return float(value)
++            except ValueError:
++                return email.utils.parsedate_to_datetime(value).timestamp() - time.time()
++        reset = headers.get("x-ratelimit-reset")
++        if reset is not None:
++            reset = float(reset)
++            return (reset / 1000.0 if reset > 1e11 else reset) - time.time()  # epoch in ms or s
++    except (TypeError, ValueError, OverflowError):
++        return None
++    return None
++
++
++def _classify_error(exc: BaseException) -> tuple[bool, float | None, str]:
++    """(retryable, server_wait_seconds, short_reason) for an exception raised by a grader call.
++
++    The judge code wraps OpenAI errors in RuntimeError, so walk the cause chain to find the original."""
++    seen = set()
++    e: BaseException | None = exc
++    while e is not None and id(e) not in seen:
++        seen.add(id(e))
++        if isinstance(e, openai.APIStatusError):
++            status = e.status_code
++            retryable = status in (408, 409, 429) or status >= 500
++            return retryable, _server_wait_seconds(e.response.headers), f"HTTP {status}"
++        if isinstance(e, openai.APIConnectionError):  # includes APITimeoutError
++            return True, None, type(e).__name__
++        e = e.__cause__ or e.__context__
++    return True, None, type(exc).__name__  # unknown error: treat as temporary
++
++
++def _read_verdict(raw: str) -> dict | None:
++    """The parsed reply if it holds a true/false criteria_met, else None (unreadable)."""
++    try:
++        parsed = _parse_json(raw)
++    except Exception:
++        return None
++    if isinstance(parsed, dict) and isinstance(parsed.get("criteria_met"), bool):
++        return parsed
++    return None
++
++
++class _GraderGuard:
++    def __init__(self, multi_judge: MultiJudge, calls_per_minute, max_attempts: int | None, logger):
++        n = len(multi_judge.judge_models)
++        if calls_per_minute is None:
++            rates = [None] * n
++        elif isinstance(calls_per_minute, (list, tuple)):
++            rates = [float(r) for r in calls_per_minute]
++            if len(rates) == 1 and n > 1:
++                rates = rates * n
++            if len(rates) != n:
++                raise ValueError("judge_max_calls_per_minute needs one value, or one per --judge-model (same order).")
++        else:
++            rates = [float(calls_per_minute)] * n
++        if any(r is not None and r <= 0 for r in rates):
++            raise ValueError("judge_max_calls_per_minute values must be > 0.")
++        self.multi_judge = multi_judge
++        self.max_attempts = int(max_attempts) if max_attempts is not None else _DEFAULT_MAX_ATTEMPTS
++        if self.max_attempts < 1:
++            raise ValueError("judge_max_attempts must be >= 1.")
++        self.pacers = [_Pacer(r) for r in rates]
++        self.logger = logger
++        self.stats = {
++            m: {"graded": 0, "failed": 0, "consecutive": 0, "reasons": Counter(), "stop_logged": False}
++            for m in multi_judge.judge_models
++        }
++        # Our own waits replace the OpenAI client's built-in quick retries (0.5-8 s), which would bypass pacing.
++        for jr in multi_judge.judge_rubrics:
++            jr.judge_client = jr.judge_client.with_options(max_retries=0)
++        self.logger.warning(
++            "Grader guard on: max calls/minute %s, max attempts %d.",
++            dict(zip(multi_judge.judge_models, rates)),
++            self.max_attempts,
++        )
++
++    async def judge_all(self, full_prompt: str, state: dict) -> list[dict]:
++        return list(await asyncio.gather(*(self._judge_one(i, full_prompt, state) for i in range(len(self.pacers)))))
++
++    async def _judge_one(self, idx: int, full_prompt: str, state: dict) -> dict:
++        model = self.multi_judge.judge_models[idx]
++        jr = self.multi_judge.judge_rubrics[idx]
++        pacer = self.pacers[idx]
++        messages = [{"role": "user", "content": full_prompt}]
++        errors: list[str] = []
++        last_raw = None
++        reason = None
++        attempts = 0
++        while attempts < self.max_attempts:
++            attempts += 1
++            if attempts > 1:
++                self._drop_cached_reply(jr, messages, state)
++            await pacer.wait_turn()
++            try:
++                raw = str(await jr.judge(messages, "", "", state))
++            except Exception as exc:
++                retryable, server_wait, short = _classify_error(exc)
++                errors.append(f"attempt {attempts}: {short}: {str(exc)[:300]}")
++                if not retryable:
++                    reason = "not_retryable"
++                    break
++                reason = "no_reply"
++                if attempts >= self.max_attempts:
++                    break
++                if server_wait is not None and server_wait > 0:
++                    wait = min(server_wait, _MAX_SERVER_WAIT_S)
++                else:
++                    wait = _BACKOFF_S[min(attempts - 1, len(_BACKOFF_S) - 1)] + random.uniform(0, 1)
++                if short == "HTTP 429":
++                    pacer.hold(wait)  # everyone waits for this grader, not just this call
++                    self.logger.warning("%s rate-limited; holding its calls for %.1f s", model, wait)
++                else:
++                    await asyncio.sleep(wait)
++                continue
++            verdict = _read_verdict(raw)
++            if verdict is not None:
++                self._record(model, failed=False)
++                return {
++                    "model": model,
++                    "raw": raw,
++                    "error": None,
++                    "criteria_met": verdict["criteria_met"],
++                    "judge_explanation": verdict.get("explanation"),
++                    "failed": False,
++                    "attempts": attempts,
++                }
++            last_raw = raw
++            reason = "unreadable"
++            errors.append(f"attempt {attempts}: unreadable reply")
++
++        self._record(model, failed=True, reason=reason)
++        return {
++            "model": model,
++            "raw": last_raw,
++            "error": " | ".join(errors),
++            "criteria_met": False,  # counts as 0 points, same as before, but flagged below
++            "judge_explanation": None,
++            "failed": True,
++            "failure_reason": reason,
++            "attempts": attempts,
++        }
++
++    @staticmethod
++    def _drop_cached_reply(jr, messages, state) -> None:
++        """The judge layer caches each reply per prompt in `state`; remove it so a retry really re-asks."""
++        cache = state.get("judge_response") if isinstance(state, dict) else None
++        if isinstance(cache, dict):
++            per_judge = cache.get(_judge_cache_key(jr))
++            if isinstance(per_judge, dict):
++                per_judge.pop(_format_judge_prompt(jr, messages, "", ""), None)
++
++    def _record(self, model: str, failed: bool, reason: str | None = None) -> None:
++        s = self.stats[model]
++        s["graded"] += 1
++        if failed:
++            s["failed"] += 1
++            s["consecutive"] += 1
++            s["reasons"][reason] += 1
++        else:
++            s["consecutive"] = 0
++        too_many_in_a_row = s["consecutive"] >= _STOP_CONSECUTIVE_FAILURES
++        too_many_overall = s["graded"] >= _STOP_MIN_CALLS and s["failed"] / s["graded"] > _STOP_FAILURE_FRACTION
++        if (too_many_in_a_row or too_many_overall) and not s["stop_logged"]:
++            s["stop_logged"] = True
++            self.logger.error(
++                "SAFETY-STOP THRESHOLD REACHED for %s: %d failed of %d graded, %d in a row. "
++                "(Detection only: the run is NOT stopped automatically yet.)",
++                model, s["failed"], s["graded"], s["consecutive"],
++            )  # fmt: skip
++
++    def log_conversation(self, prompt_id, failures: dict) -> None:
++        if any(failures.values()):
++            self.logger.warning("Conversation %s: grader failures %s (score NOT final)", prompt_id, failures)
++        totals = {m: f"{s['failed']} failed / {s['graded']} graded" for m, s in self.stats.items()}
++        self.logger.info("Grader totals so far: %s", totals)
++
++
+ def _process_healthbench_dataset(example: dict) -> dict:
+     """
+     Massaging the Healthbench dataset to make it more amenable for analytics
+-- 
+2.53.0
+

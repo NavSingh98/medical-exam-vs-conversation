@@ -48,8 +48,10 @@ def failed_items(rows):
     items = []
     for r in rows:
         j = [x for x in r["info"]["judge_feedback"][0]["judges"] if x["model"] == JUDGE][0]
-        for idx, raw in enumerate(j["raw"]):
-            if raw is None:
+        # Runs with the grader guard flag failures explicitly (incl. unreadable replies); older runs: raw is None.
+        flags = j["failed"] if "failed" in j else [raw is None for raw in j["raw"]]
+        for idx, failed in enumerate(flags):
+            if failed:
                 items.append((r, idx))
     return items
 
