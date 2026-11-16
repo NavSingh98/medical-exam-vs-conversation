@@ -71,9 +71,10 @@ cross-process code that is hard to test. Covered by the pre-run checklist (secti
    it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*
 2. Pick the model list. *MedQA candidate pool decided (2026-11-16, above). Provider pinning works without
    code changes: `--sampling-args '{"provider": {"order": [...], "allow_fallbacks": false}, ...}'`, checked
-   on the fake server (2026-11-16). Still to do: decide on the 5 models with no provider at release precision
-   (Qwen3 Thinking, Gemma 3 27B, Mistral Small 3.2, Llama 3.3 70B, Mistral Large 3; see the notes file), then
-   pick the HealthBench list from MedQA scores.*
+   on the fake server (2026-11-16). Deviations accepted and Qwen3 Thinking dropped (above); pin table and
+   MedQA cost estimate in the notes file. Still to do: confirm DeepSeek V3.2 as Qwen3 Thinking's replacement
+   (recommended) and its reasoning setting, decide gpt-oss-20b's provider (CoreWeave fp4 vs DeepInfra bf16),
+   then pick the HealthBench list from MedQA scores.*
 3. Set the full-study sample (number of conversations, seed, full MedQA).
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
 5. Retry MedQA Q35.
