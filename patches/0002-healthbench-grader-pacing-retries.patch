@@ -1,4 +1,4 @@
-From 6715eb6e7b43c723fb2cb2f6e761ef5d60d69557 Mon Sep 17 00:00:00 2001
+From 75ea8ae4ac6dc2b3a2b364385aa234c8f38c0d8f Mon Sep 17 00:00:00 2001
 From: navsingh <navsingh964@gmail.com>
 Date: Mon, 16 Nov 2026 14:44:26 -0500
 Subject: [PATCH] Add optional grader pacing, retries and failure flags to
@@ -6,11 +6,11 @@ Subject: [PATCH] Add optional grader pacing, retries and failure flags to
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- environments/healthbench/healthbench.py | 274 +++++++++++++++++++++++-
- 1 file changed, 266 insertions(+), 8 deletions(-)
+ environments/healthbench/healthbench.py | 276 +++++++++++++++++++++++-
+ 1 file changed, 268 insertions(+), 8 deletions(-)
 
 diff --git a/environments/healthbench/healthbench.py b/environments/healthbench/healthbench.py
-index 7154574..542ecbd 100644
+index 7154574..b547522 100644
 --- a/environments/healthbench/healthbench.py
 +++ b/environments/healthbench/healthbench.py
 @@ -1,13 +1,18 @@
@@ -120,7 +120,7 @@ index 7154574..542ecbd 100644
          for result in judge_results:
              entry_error = result.error
              try:
-@@ -270,6 +300,234 @@ async def _judge_single_criterion(
+@@ -270,6 +300,236 @@ async def _judge_single_criterion(
          }
  
  
@@ -138,9 +138,11 @@ index 7154574..542ecbd 100644
 +_DEFAULT_MAX_ATTEMPTS = 6
 +_BACKOFF_S = (10.0, 20.0, 40.0, 60.0)  # waits when the server gives no hint (last value repeats)
 +_MAX_SERVER_WAIT_S = 120.0  # cap on a server-requested wait
-+_STOP_CONSECUTIVE_FAILURES = 10  # safety-stop thresholds (detection + log only for now)
-+_STOP_FAILURE_FRACTION = 0.05
-+_STOP_MIN_CALLS = 100
++# Safety threshold: log an alert (once per grader) when failures pile up. The run always continues and
++# failures are flagged (decided 2026-11-16: rejected calls are not billed, so continuing costs almost nothing).
++_ALERT_CONSECUTIVE_FAILURES = 10
++_ALERT_FAILURE_FRACTION = 0.05
++_ALERT_MIN_CALLS = 100
 +
 +
 +class _Pacer:
@@ -239,7 +241,7 @@ index 7154574..542ecbd 100644
 +        self.pacers = [_Pacer(r) for r in rates]
 +        self.logger = logger
 +        self.stats = {
-+            m: {"graded": 0, "failed": 0, "consecutive": 0, "reasons": Counter(), "stop_logged": False}
++            m: {"graded": 0, "failed": 0, "consecutive": 0, "reasons": Counter(), "alert_logged": False}
 +            for m in multi_judge.judge_models
 +        }
 +        # Our own waits replace the OpenAI client's built-in quick retries (0.5-8 s), which would bypass pacing.
@@ -335,13 +337,13 @@ index 7154574..542ecbd 100644
 +            s["reasons"][reason] += 1
 +        else:
 +            s["consecutive"] = 0
-+        too_many_in_a_row = s["consecutive"] >= _STOP_CONSECUTIVE_FAILURES
-+        too_many_overall = s["graded"] >= _STOP_MIN_CALLS and s["failed"] / s["graded"] > _STOP_FAILURE_FRACTION
-+        if (too_many_in_a_row or too_many_overall) and not s["stop_logged"]:
-+            s["stop_logged"] = True
++        too_many_in_a_row = s["consecutive"] >= _ALERT_CONSECUTIVE_FAILURES
++        too_many_overall = s["graded"] >= _ALERT_MIN_CALLS and s["failed"] / s["graded"] > _ALERT_FAILURE_FRACTION
++        if (too_many_in_a_row or too_many_overall) and not s["alert_logged"]:
++            s["alert_logged"] = True
 +            self.logger.error(
-+                "SAFETY-STOP THRESHOLD REACHED for %s: %d failed of %d graded, %d in a row. "
-+                "(Detection only: the run is NOT stopped automatically yet.)",
++                "SAFETY THRESHOLD REACHED for %s: %d failed of %d graded, %d in a row. Run continues and "
++                "failures are flagged. Check credits and the key limit, then re-grade after the run.",
 +                model, s["failed"], s["graded"], s["consecutive"],
 +            )  # fmt: skip
 +

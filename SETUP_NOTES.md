@@ -34,9 +34,16 @@ the code is what actually runs.
   conversation, on the same replies.
 - **Budget:** up to $500 total. Estimate about $220 for 8 models with both graders on 500 conversations each.
 
+**Decided (2026-11-16): failed grader calls are flag-only; no automatic safety stop.** When a grader keeps
+failing, the run continues, every failure is flagged in `results.jsonl`, and a `SAFETY THRESHOLD REACHED`
+alert is logged once. Why: rejected calls are not billed, so a broken grader wastes almost nothing if the run
+continues, while stopping would cancel conversations in progress (paid tested-model replies) and need
+cross-process code that is hard to test. Covered by the pre-run checklist (section 8) and
+`grader_failures.py` after every run.
+
 **Pending:**
 1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
-   still to do: the safety-stop action (needs a decision: stopping cancels conversations in progress).*
+   it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*
 2. Pick the model list.
 3. Set the full-study sample (number of conversations, seed, full MedQA).
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
@@ -339,14 +346,15 @@ against a per-minute limit. So I added an optional guard (2026-11-16):
   does not retry 400/401/402/403/404. A criterion still without a verdict after the last try keeps 0 points
   (formula unchanged) but is **flagged**: `judge_feedback[…].failed` / `failed_count` and
   `info.grader_failures` in `results.jsonl`, plus a "score NOT final" line in the worker log.
-- **After every run:** `grader_failures.py <run_dir>` (Scripts table). Exit code 1 = re-grade first.
-- **Safety stop: detection only so far.** At 10 failures in a row, or >5% after ≥100 calls, for one grader,
-  a `SAFETY-STOP THRESHOLD REACHED` error is logged, but the run keeps going (see "Pending").
+- **After every run:** `grader_failures.py <run_dir>` (Scripts table). Exit code 1 = fix/re-grade first.
+- **Safety threshold (flag-only, decided 2026-11-16):** at 10 failures in a row, or >5% after ≥100 calls,
+  for one grader, this is logged once: `SAFETY THRESHOLD REACHED for <grader>: … Run continues and failures
+  are flagged. Check credits and the key limit, then re-grade after the run.` The run is never stopped.
 - **Speed:** 15/min ≈ 4 s per gpt-4.1 call, and a criterion waits for both graders, so 500 conversations
   (~4,550 criteria) ≈ 5 h per model.
 - **Saved in git:** second commit on branch `local/healthbench-sample-seed`; copy in
   `patches/0002-healthbench-grader-pacing-retries.patch` (apply after 0001).
-- **Tested (free, 2026-11-16):** `test_grader_guard.py`, 31/31 checks, against a local fake server. End to
+- **Tested (free, 2026-11-16):** `test_grader_guard.py`, 33/33 checks, against a local fake server. End to
   end with the real `medarc-eval`, `-c 4`, 4 conversations, fake server enforcing 20/min for gpt-4.1:
   without the guard, 39 rejections and 13 of 33 gpt-4.1 criteria silently "not met"; with the guard
   (15/min), 0 rejections, 0 failures, gpt-4.1 calls 4.0 s apart across 4 conversations graded at once.
@@ -391,6 +399,10 @@ explanation). This is useful for showing *why* a model lost points.
 ---
 
 ## 8. Project rules
+
+**Before each full run (checklist):**
+- [ ] Confirm OpenRouter **credits** and the **key limit** cover the run's estimated cost with margin (check
+  the Activity page and `GET https://openrouter.ai/api/v1/key`; usage lags by a few minutes, section 9).
 
 **Blank answers:** If a model returns a blank final answer, retry that question once. If it is still blank,
 count it as wrong. Report the number of blank answers per model.
@@ -472,7 +484,8 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `regrade_failed.py regrade <run_dir> <out_file>` | Re-sends only the failed criteria to the real grader, ~6 s apart, retrying on rejection; writes a new file, never touches the run | **Paid** |
 | `analyze_two_judges.py <run_dir> <worker_log> [<regrade_file>]` | Per-grader failures, blank replies, per-grader scores (tool's formula and parser), agreement by axis, criteria and token averages. Run from `medmarks/environments/healthbench/` with `uv run --project ~/medbench-project/medmarks python ~/medbench-project/scripts/analyze_two_judges.py …` so it can import the tool's `healthbench` module | Free |
 
-| `grader_failures.py <run_dir>` | End-of-run report: per grader, criteria with no reply or an unreadable reply, by conversation number (1..N). Exit 1 if any. Run like `analyze_two_judges.py` | Free |
+| `grader_failures.py <run_dir>` | End-of-run report, by conversation number (1..N). Conversation problems: tested-model error, missing/empty reply, no grading data (an error during grading, which the tool scores 0 silently), incomplete grading. Per grader: criteria with no reply or an unreadable reply. Exit 1 if any. Read-only. Run like `analyze_two_judges.py` | Free |
+| `test_grader_failures.py <run_dir> <work_dir>` | Tests `grader_failures.py` on a doctored **copy** of a run's results in `<work_dir>` (checks the real file is unchanged) | Free |
 | `mock_judge_server_flaky.py <port> <log> [options]` | Fake server that can reject (429/any status, with `Retry-After`), enforce a per-minute limit, or send unreadable replies; `--help` lists options | Free |
 | `test_grader_guard.py <pilot_run_dir> <work_dir>` | Tests for the grader guard against the flaky fake server, using a saved run's replies. Run from `medmarks/environments/healthbench/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1` | Free |
 
@@ -492,7 +505,11 @@ re-grade a different grader. It picks up the guard's `failed` flags (incl. unrea
 6. `--dry-run` is the safe way to check any command: it prints the resolved settings and exits before
    contacting any API (`medarc_verifiers/cli/_single_run.py`).
 7. **HealthBench grader calls that fail are not retried and are scored as "not met"**, with no error in
-   `metadata.json`. See section 8 for how to count them and the OpenRouter rate-limit fix.
+   `metadata.json`. See section 8 for how to count them and the OpenRouter rate-limit fix, and section 6
+   for the grader guard.
+   **An error anywhere in HealthBench grading scores the whole conversation 0, also with no warning**
+   (`verifiers` `rubric.py` `_call_individual_reward_func` catches it and returns 0.0). Such a row has no
+   `info.judge_feedback`; `grader_failures.py` flags it.
 8. **OpenRouter usage lags.** The key's `usage` (from `GET https://openrouter.ai/api/v1/key`) can be several
    cents short right after a run: after the pilot it read $1.04644, and only later $1.11101, which matched
    OpenRouter's Activity page ($1.11 total, 536 requests = every successful call so far). To get a run's

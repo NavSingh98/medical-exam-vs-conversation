@@ -156,8 +156,14 @@ def main(pilot_dir, work):
     m.stop()
     g41, gmini = gaps(reqs, G41), gaps(reqs, MINI)
     n_crit = sum(len(r["info"]["criteria"]) for r in small[:8])
-    check("gpt-4.1 calls >= 1.0 s apart", min(g41) >= 0.99, f"min gap {min(g41):.3f} s over {len(g41) + 1} calls")
-    check("mini calls >= 0.25 s apart", min(gmini) >= 0.245, f"min gap {min(gmini):.3f} s over {len(gmini) + 1} calls")
+    # Gaps are measured on arrival at the fake server, so allow 50 ms of network/thread jitter per gap; the
+    # window check below does not depend on single-gap jitter.
+    check("gpt-4.1 calls >= 1.0 s apart (50 ms jitter allowed)", min(g41) >= 0.95,
+          f"min gap {min(g41):.3f} s over {len(g41) + 1} calls")
+    t41 = [q["t"] for q in reqs if q["model"] == G41]
+    most10 = max(sum(1 for t in t41 if s <= t < s + 10) for s in t41)
+    check("gpt-4.1: at most 11 calls in any 10 s window (limit 60/min)", most10 <= 11, f"most in 10 s: {most10}")
+    check("mini calls >= 0.25 s apart (50 ms jitter allowed)", min(gmini) >= 0.20, f"min gap {min(gmini):.3f} s over {len(gmini) + 1} calls")
     # Each criterion keeps its slot until BOTH graders answer, so overall mini can only go as fast as gpt-4.1
     # frees slots. What must hold: mini is not held to gpt-4.1's limit while slots are free (first 5 s).
     first = min(q["t"] for q in reqs)
@@ -264,15 +270,19 @@ def main(pilot_dir, work):
     check("sent once, flagged failed (not_retryable)", len(hits) == 1 and j["failed"][0] and "401" in j["error"][0],
           f"{len(hits)} request(s)")
 
-    # ---- 7. everything rejected -> safety-stop threshold detected after 10 in a row --------------------
-    print("Test 7: every gpt-4.1 request rejected (safety-stop detection)")
+    # ---- 7. everything rejected -> safety threshold alert after 10 in a row, run keeps going -----------
+    print("Test 7: every gpt-4.1 request rejected (safety threshold alert; run continues)")
     m = Mock(work, "t7", "--reject-all", "--retry-after", "0.05", "--only-model", G41)
     reward, _, cap = make_env(new, m.url, max_parallel_judges=1, judge_max_attempts=2)
     scores, infos = asyncio.run(grade(reward, small[:6]))
     m.stop()
-    stops = [line for line in cap.lines if "SAFETY-STOP" in line]
+    stops = [line for line in cap.lines if "SAFETY THRESHOLD" in line]
     check("threshold logged exactly once, at 10 in a row", len(stops) == 1 and "10 in a row" in stops[0],
           stops[0] if stops else "none")
+    n41 = sum(len(r["info"]["criteria"]) for r in small[:6])
+    check("run continued: every conversation graded, every gpt-4.1 criterion flagged",
+          len(scores) == 6 and sum(i["grader_failures"][G41] for i in infos) == n41 and "Run continues" in stops[0],
+          f"{n41} criteria flagged")
     # 5%-after-100 rule, checked directly on the counter
     g = new._GraderGuard(new.MultiJudge.from_env_args(judge_model=[G41], judge_base_url="http://127.0.0.1:9/v1",
                                                      judge_api_key="x"), None, None, logging.getLogger("t7"))
@@ -280,10 +290,10 @@ def main(pilot_dir, work):
     g.logger.addHandler(cap7)
     for k in range(99):
         g._record(G41, failed=(k % 15 == 0), reason="no_reply")  # 7 failures in 99, never 2 in a row
-    before = any("SAFETY-STOP" in line for line in cap7.lines)
+    before = any("SAFETY THRESHOLD" in line for line in cap7.lines)
     g._record(G41, failed=False)
     check("5% rule waits for 100 calls, then triggers (7/100 = 7%)",
-          not before and any("SAFETY-STOP" in line for line in cap7.lines))
+          not before and any("SAFETY THRESHOLD" in line for line in cap7.lines))
 
     # ---- header parsing --------------------------------------------------------------------------------
     print("Wait-time headers")
