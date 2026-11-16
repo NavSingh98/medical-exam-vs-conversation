@@ -53,6 +53,19 @@ cross-process code that is hard to test. Covered by the pre-run checklist (secti
 - **Provider policy:** each model uses ONE fixed provider for both MedQA and HealthBench, with no fallback to
   other providers, at the model's original release precision. The pilot runs did **not** pin a provider.
 
+**Decided (2026-11-16, later): provider policy amended; deviations accepted; Qwen3 Thinking dropped.**
+- **Provider policy (amended, replaces the one above):** each model uses ONE fixed provider and ONE
+  quantization for both MedQA and HealthBench, with no fallbacks. **That part is required.** Original release
+  precision is preferred; when no reliable provider offers it, use the closest available option and record
+  the deviation for the write-up.
+- **Accepted with recorded deviations:** Llama 3.3 70B on CoreWeave fp16 (release is BF16); Gemma 3 27B on
+  the most reliable fp8 provider (release is BF16); Mistral Large 3 and Mistral Small 3.2 on Mistral's own
+  endpoint (precision not stated; releases are FP8 and BF16).
+- **Dropped: Qwen3 235B Thinking.** Its only provider is fp8 and caps output at 16,384 tokens (Qwen recommends
+  32,768), so long reasoning could be cut off, and there's no backup provider.
+- **Pre-run checklist (section 8):** after the first paid call for each model, confirm on the OpenRouter
+  Activity page that the pinned provider answered.
+
 **Pending:**
 1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
    it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*
@@ -419,6 +432,10 @@ explanation). This is useful for showing *why* a model lost points.
 **Before each full run (checklist):**
 - [ ] Confirm OpenRouter **credits** and the **key limit** cover the run's estimated cost with margin (check
   the Activity page and `GET https://openrouter.ai/api/v1/key`; usage lags by a few minutes, section 9).
+- [ ] Pin the tested model's provider with the `provider` block from the pin table in
+  `notes/model_candidates_2026-11-16.md` (one provider, one quantization, `allow_fallbacks: false`).
+- [ ] After the **first paid call for each model**, confirm on the OpenRouter Activity page that the pinned
+  provider answered. (Added 2026-11-16.)
 
 **Blank answers:** If a model returns a blank final answer, retry that question once. If it is still blank,
 count it as wrong. Report the number of blank answers per model.

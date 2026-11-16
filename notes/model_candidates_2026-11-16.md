@@ -201,3 +201,143 @@ were unrelated words:
 | `deepseek/deepseek-v3.2-exp` | 0.27 / 0.41 | "intermediate" in description |
 
 No Baichuan, MedGemma, Meditron, BioMistral or other health-tuned model is on OpenRouter today.
+
+---
+
+# Part 3 (2026-11-16, evening): decisions, Qwen replacement, gpt-oss precision, pin table, MedQA cost
+
+## Decisions recorded (2026-11-16)
+
+- **Provider policy (amended):** each model uses ONE fixed provider and ONE quantization for both MedQA and
+  HealthBench, with no fallbacks. **That part is required.** Original release precision is preferred; when no
+  reliable provider offers it, use the closest available option and record the deviation for the write-up.
+- **Accepted with recorded deviations:** Llama 3.3 70B on CoreWeave fp16; Gemma 3 27B on the most reliable fp8
+  provider; Mistral Large 3 and Mistral Small 3.2 on Mistral's own endpoint (precision not stated).
+- **Dropped: Qwen3 235B Thinking.** Only provider is fp8 and caps output at 16,384 tokens (Qwen recommends
+  32,768), and there's no backup provider.
+- **Pre-run checklist (SETUP_NOTES section 8):** after the first paid call for each model, confirm on the
+  Activity page that the pinned provider answered.
+
+All checks below are free (no model calls). OpenRouter `/endpoints` fetched without the key at
+2026-11-16 21:51–21:52 UTC; Hugging Face weight metadata, configs and model cards fetched at the same time.
+
+## 1. Replacement for Qwen3 Thinking
+
+| | DeepSeek V3.2 | MiniMax M2.5 | Qwen3 235B Instruct 2507 |
+|---|---|---|---|
+| OpenRouter ID | `deepseek/deepseek-v3.2` | `minimax/minimax-m2.5` | `qwen/qwen3-235b-a22b-2507` |
+| Hugging Face repo | deepseek-ai/DeepSeek-V3.2 | MiniMaxAI/MiniMax-M2.5 | Qwen/Qwen3-235B-A22B-Instruct-2507 |
+| Release precision | **FP8** (e4m3, 128×128 blocks; config `quant_method: fp8`) | **FP8** (e4m3, 128×128 blocks; config `quant_method: fp8`) | **BF16** (weights all BF16) |
+| Provider at release precision? | ✅ 3 fp8 providers ≥ 99.9% | ✅ 2 fp8 providers ≥ 99.6% | ❌ all 6 endpoints fp8 |
+| Best provider | GMICloud `gmicloud/fp8` | Atlas Cloud `atlas-cloud/fp8` | DeepInfra `deepinfra/fp8/flex` (flex tier) / Parasail fp8 |
+| Price in / out ($/M) | **0.2088 / 0.3096** | 0.295 / 1.20 | 0.072 / 0.44 (Parasail 0.14 / 0.80) |
+| Max output tokens | 147,456 | 176,947 | 235,929 (Parasail 117,964) |
+| Uptime 24 h | 100% | 100% | 100% (Parasail 99.72%) |
+| `reasoning` supported | yes (thinking can be switched on/off) | yes (always thinks) | **no** (card: "supports only non-thinking mode") |
+| Backup at same precision | SiliconFlow fp8 100% (0.259/0.80); Atlas Cloud fp8 99.93% | GMICloud fp8 99.62% (0.30/1.20) | — |
+
+**Recommendation: DeepSeek V3.2 on GMICloud fp8.** It's served at its release precision, has the most
+providers at that precision, has lots of output room, is a reasoning model (like the Qwen Thinking it
+replaces), and is the cheapest per output token of the three. MiniMax M2.5 is a good second choice at ~4×
+the output price. Qwen3 Instruct is not a like-for-like replacement: it doesn't reason, and it would add
+another precision deviation.
+
+Side effect worth knowing: DeepSeek V3 0324 is already in the pool, so V3 0324 (no reasoning) vs V3.2
+(reasoning) is a same-family pair, which may help the matched-pairs part of the study (Option C).
+
+**Open item:** DeepSeek V3.2's reasoning is a switch, not an effort level. Decide whether to run it with
+thinking on, set it explicitly in `--sampling-args`, and check it in a dry run plus on the fake server, as was
+done for gpt-oss's `reasoning.effort`.
+
+## 2. gpt-oss: bf16 instead of fp4?
+
+Rule: use a bf16 provider if one has **100% 24 h uptime** and enough output room.
+
+| Model | bf16 endpoints (24 h uptime, max output, price in/out) | Meets rule? | Recommendation |
+|---|---|---|---|
+| gpt-oss-120b | **Crusoe `crusoe/bf16`**: 100%, 117,964, 0.05 / 0.25. DekaLLM bf16: 99.05%. DeepInfra bf16: 97.29% | ✅ Crusoe | **Crusoe bf16** instead of CoreWeave fp4 (0.03 / 0.17): +0.02 input, +0.08 output per M tokens, ≈ **+$0.10** for full MedQA (≈ $0.21 vs $0.11) |
+| gpt-oss-20b | DeepInfra `deepinfra/bf16`: **99.67%**, 117,964, 0.03 / 0.14. DekaLLM bf16: 97.01%. DeepInfra bf16 flex: 81.82% | ❌ none at 100% | **Stay on CoreWeave fp4** (100%, 117,964, 0.03 / 0.13) per the rule. Near miss: DeepInfra bf16 at 99.67% costs only +0.01 out per M (≈ +$0.01 for full MedQA) |
+
+Trade-off for your decision: with this rule the two gpt-oss models end up on different providers and number
+formats (120b bf16 on Crusoe, 20b "fp4" on CoreWeave). If keeping the 20b/120b pair on the same kind of
+weights matters more than the last 0.33% of uptime, use DeepInfra bf16 for gpt-oss-20b.
+
+(Cerebras `fp16` for 120b is also 100% but has only 40,960 output and costs 0.35/0.75. fp16 also has a
+narrower range than bf16, so the conversion isn't guaranteed lossless. Not recommended.)
+
+The gpt-oss-20b pilot (MedQA 82/100, HealthBench pilot) was not pinned, so we don't know which provider or
+format answered. The full study will re-run it pinned anyway.
+
+## 3. Final pin table (10 models)
+
+Pass the `provider` block inside `--sampling-args`, next to any reasoning setting. Example for gpt-oss-120b:
+
+```bash
+--sampling-args '{"reasoning": {"effort": "medium"}, "provider": {"order": ["crusoe"], "allow_fallbacks": false, "quantizations": ["bf16"]}}'
+```
+
+| # | Model (OpenRouter ID) | `provider` block | Price in / out ($/M) | Max output | 24 h uptime | Deviation from release |
+|---|---|---|---|---|---|---|
+| 1 | `openai/gpt-oss-120b` | `{"order": ["crusoe"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | 0.05 / 0.25 | 117,964 | 100% | none (MXFP4 upcast to bf16, lossless) |
+| 2 | `openai/gpt-oss-20b` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["fp4"]}` | 0.03 / 0.13 | 117,964 | 100% | "fp4" may be NVFP4 rather than the release's MXFP4 (can't tell) |
+| 3 | `deepseek/deepseek-v3.2` | `{"order": ["gmicloud"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | 0.2088 / 0.3096 | 147,456 | 100% | none |
+| 4 | `meta-llama/llama-3.3-70b-instruct` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["fp16"]}` | 0.71 / 0.71 | 115,200 | 100% | fp16 vs BF16 release (accepted) |
+| 5 | `mistralai/mistral-large-2512` | `{"order": ["mistral"], "allow_fallbacks": false, "quantizations": ["unknown"]}` | 0.50 / 1.50 (zdr) or 0.55 / 1.65 (eu) | 209,715 | 99.93% / 99.38% | precision not stated; release FP8 (accepted) |
+| 6 | `deepseek/deepseek-chat-v3-0324` | `{"order": ["gmicloud"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | 0.29 / 1.14 | 115,200 | 100% | none |
+| 7 | `google/gemma-3-27b-it` | `{"order": ["nebius"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | 0.10 / 0.30 | 99,000 | 99.64% | fp8 vs BF16 release (accepted) |
+| 8 | `mistralai/mistral-small-3.2-24b-instruct` | `{"order": ["mistral"], "allow_fallbacks": false, "quantizations": ["unknown"]}` | 0.10 / 0.30 | 26,214 (32k context) | 99.03% | precision not stated; release BF16 (accepted) |
+| 9 | `meta-llama/llama-3.1-8b-instruct` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | 0.22 / 0.22 | 117,964 | 100% | none |
+| 10 | `google/gemma-3-4b-it` | `{"order": ["deepinfra"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | 0.05 / 0.10 (base tier) | 16,384 (base tier) | 100% | none |
+
+Why these choices where there was a choice:
+- **Gemma 3 27B → Nebius**, "the most reliable fp8 provider". DeepInfra's flex tier shows 100% for 24 h, but it
+  has no 30-minute figure, and flex is a lower-priority service tier. DeepInfra also has 3 fp8 endpoints
+  (base/flex/priority) that a provider + quantization pin can't tell apart. Nebius is a single endpoint at
+  99.64% with 99,000 output. Next: DeepInfra base 99.58% but only 16,384 output.
+- **Mistral Small 3.2 → `mistral`.** Mistral has a single endpoint for this model (`mistral/eu`). Note the
+  32,768-token context: fine for MedQA and HealthBench prompts, but it's the smallest in the pool.
+- **Mistral Large 3:** Mistral has two endpoints (`mistral/zdr`, `mistral/eu`), both Mistral's own and both
+  "unknown". The pin can't choose between them, so assume the higher eu price.
+- **Gemma 3 4B → DeepInfra bf16:** DeepInfra's three bf16 tiers serve the same weights at the same precision,
+  so any of them satisfies "one provider, one quantization". The price may be 0.04–0.075 in / 0.08–0.15 out
+  depending on the tier used. Parasail bf16 is cheaper but only 88.77% uptime.
+
+**To confirm on the first paid call (can't be checked for free):**
+1. OpenRouter accepts each slug in `order` (taken from the endpoint tags: `crusoe`, `coreweave`, `gmicloud`,
+   `mistral`, `nebius`, `deepinfra`).
+2. `"quantizations": ["unknown"]` is accepted for the two Mistral models. If it's rejected, drop that field
+   for those two only. Mistral is their only "unknown" provider, so the provider pin alone still fixes it.
+3. The Activity page shows the pinned provider (new checklist item, section 8).
+
+## 4. Estimated cost of full MedQA (1,273 questions, `-r 1`)
+
+**Guide: run `2be78da2`** (gpt-oss-20b, medium reasoning, 100 questions): input **283.9** tokens per question on
+average; output **613.3** on average (median 366, 95th percentile 1,599, max 4,350). Output includes reasoning
+tokens, which are billed. Check: those totals at the list price of the time (0.075 / 0.30) come to $0.0205 for
+100 questions, which matches the ~$0.02 billed for gpt-oss-20b.
+
+**Assumptions for the others** (none measured yet):
+- Input: 284 tokens per question for every model. Tokenizers differ, but input is a small share of cost.
+- Output: gpt-oss-120b same as 20b (613). **DeepSeek V3.2 with thinking on: 2,000** (a guess, ~3× gpt-oss; no
+  data). Non-reasoning models: **400** (MedQA's system prompt asks them to "reason step by step" before the
+  answer, so they write a short explanation).
+- "High" column = 3× the assumed output, as a safety margin.
+- Prices = the pinned endpoint's price (Mistral Large at the higher eu price; Gemma 3 4B at the base tier).
+
+| Model | Output tokens assumed | Estimate | High (3× output) |
+|---|---|---|---|
+| gpt-oss-120b (Crusoe bf16) | 613 | $0.21 | $0.60 |
+| gpt-oss-20b (CoreWeave fp4) | 613 (measured) | $0.11 | $0.32 |
+| DeepSeek V3.2 (GMICloud fp8) | 2,000 | $0.86 | $2.44 |
+| Llama 3.3 70B (CoreWeave fp16) | 400 | $0.62 | $1.34 |
+| Mistral Large 3 (Mistral) | 400 | $1.04 | $2.72 |
+| DeepSeek V3 0324 (GMICloud fp8) | 400 | $0.69 | $1.85 |
+| Gemma 3 27B (Nebius fp8) | 400 | $0.19 | $0.49 |
+| Mistral Small 3.2 (Mistral) | 400 | $0.19 | $0.49 |
+| Llama 3.1 8B (CoreWeave bf16) | 400 | $0.19 | $0.42 |
+| Gemma 3 4B (DeepInfra bf16) | 400 | $0.07 | $0.17 |
+| **All 10** | | **≈ $4.17** | **≈ $10.84** |
+
+⚠ Both figures exceed what's left on the key ($3.84 of the $5 limit at 21:04 UTC today), so pending item 7
+(raise credits and the key limit) must come before the full MedQA runs. A 20–50-question pinned smoke run per
+model would replace these guesses with measured token counts at a few cents each.
