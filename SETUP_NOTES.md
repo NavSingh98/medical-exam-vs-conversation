@@ -41,10 +41,26 @@ continues, while stopping would cancel conversations in progress (paid tested-mo
 cross-process code that is hard to test. Covered by the pre-run checklist (section 8) and
 `grader_failures.py` after every run.
 
+**Decided (2026-11-16): MedQA candidate pool and provider policy** (details in
+`notes/model_candidates_2026-11-16.md`).
+- **MedQA candidate pool (10 models):** `openai/gpt-oss-120b`, `qwen/qwen3-235b-a22b-thinking-2507`,
+  `meta-llama/llama-3.3-70b-instruct`, `openai/gpt-oss-20b`, `mistralai/mistral-large-2512`,
+  `deepseek/deepseek-chat-v3-0324`, `google/gemma-3-27b-it`, `mistralai/mistral-small-3.2-24b-instruct`,
+  `meta-llama/llama-3.1-8b-instruct`, `google/gemma-3-4b-it`. The final HealthBench list will be picked
+  from our own MedQA scores.
+- **Dropped:** MedGemma 27B and 4B and MiniMax M2.1 (not on OpenRouter); Llama 3.1 70B and Mistral Small 3.1
+  (one provider only; replaced by Llama 3.3 70B and Mistral Small 3.2).
+- **Provider policy:** each model uses ONE fixed provider for both MedQA and HealthBench, with no fallback to
+  other providers, at the model's original release precision. The pilot runs did **not** pin a provider.
+
 **Pending:**
 1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
    it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*
-2. Pick the model list.
+2. Pick the model list. *MedQA candidate pool decided (2026-11-16, above). Provider pinning works without
+   code changes: `--sampling-args '{"provider": {"order": [...], "allow_fallbacks": false}, ...}'`, checked
+   on the fake server (2026-11-16). Still to do: decide on the 5 models with no provider at release precision
+   (Qwen3 Thinking, Gemma 3 27B, Mistral Small 3.2, Llama 3.3 70B, Mistral Large 3; see the notes file), then
+   pick the HealthBench list from MedQA scores.*
 3. Set the full-study sample (number of conversations, seed, full MedQA).
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
 5. Retry MedQA Q35.
