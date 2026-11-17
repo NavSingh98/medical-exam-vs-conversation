@@ -272,7 +272,7 @@ format answered. The full study will re-run it pinned anyway.
 
 *Updated 2026-11-16 evening to the final decisions: DeepSeek V3.2 replaces Qwen3 Thinking (reasoning ON);
 gpt-oss-120b on Crusoe bf16 and gpt-oss-20b on DeepInfra bf16, both at effort medium; non-reasoning models
-recorded as "none (non-reasoning model)".*
+recorded as "none (non-reasoning model)". **Row 2 changed later that day: gpt-oss-20b moved to CoreWeave fp4 (Part 5).***
 
 Pass the `provider` block and the reasoning setting together in `--sampling-args`. Example for gpt-oss-120b:
 
@@ -283,7 +283,7 @@ Pass the `provider` block and the reasoning setting together in `--sampling-args
 | # | Model (OpenRouter ID) | `provider` block | Reasoning setting | Price in / out ($/M) | Max output | 24 h uptime | Deviation from release |
 |---|---|---|---|---|---|---|---|
 | 1 | `openai/gpt-oss-120b` | `{"order": ["crusoe"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | `{"effort": "medium"}` | 0.05 / 0.25 | 117,964 | 100% | none (MXFP4 upcast to bf16, lossless) |
-| 2 | `openai/gpt-oss-20b` | `{"order": ["deepinfra"], "allow_fallbacks": false, "quantizations": ["bf16"]}` | `{"effort": "medium"}` | 0.03 / 0.14 | 117,964 | 99.67% | none (MXFP4 upcast to bf16, lossless) |
+| 2 | `openai/gpt-oss-20b` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["fp4"]}` | `{"effort": "medium"}` | 0.03 / 0.13 | 117,964 | 100% | "fp4" may be NVFP4 rather than the release's MXFP4 (accepted 2026-11-16, after DeepInfra bf16 refused every request; see Part 5) |
 | 3 | `deepseek/deepseek-v3.2` | `{"order": ["gmicloud"], "allow_fallbacks": false, "quantizations": ["fp8"]}` | `{"enabled": true}` (ON) | 0.2088 / 0.3096 | 147,456 | 100% | none |
 | 4 | `meta-llama/llama-3.3-70b-instruct` | `{"order": ["coreweave"], "allow_fallbacks": false, "quantizations": ["fp16"]}` | none (non-reasoning model) | 0.71 / 0.71 | 115,200 | 100% | fp16 vs BF16 release (accepted) |
 | 5 | `mistralai/mistral-large-2512` | `{"order": ["mistral"], "allow_fallbacks": false, "quantizations": ["unknown"]}` | none (non-reasoning model) | 0.50 / 1.50 (zdr) or 0.55 / 1.65 (eu) | 209,715 | 99.93% / 99.38% | precision not stated; release FP8 (accepted) |
@@ -301,7 +301,7 @@ DeepSeek V3.2's reasoning switch: OpenRouter's public model list gives it `"reas
 applies. OpenRouter's reasoning docs: `"enabled": true` "Enables reasoning at the "medium" effort level with no
 exclusions". gpt-oss lists `mandatory: true`, efforts `high/medium/low`, default `medium`.
 
-gpt-oss-20b on DeepInfra: DeepInfra has two bf16 endpoints for it, `deepinfra/bf16` (99.67%, 0.03 / 0.14) and
+*(Superseded: gpt-oss-20b moved to CoreWeave fp4, Part 5.)* gpt-oss-20b on DeepInfra: DeepInfra has two bf16 endpoints for it, `deepinfra/bf16` (99.67%, 0.03 / 0.14) and
 `deepinfra/bf16/flex` (81.82%, 0.024 / 0.112). Same provider, same weights, same precision, so either one
 satisfies the policy. The pin can't choose between the speed tiers.
 
@@ -447,3 +447,138 @@ Measured tokens × pinned prices for the 8 working models = $0.0551 (Mistral Lar
 gpt-oss-120b 0.90 · gpt-oss-20b 0.00 (failed) · DeepSeek V3.2 0.00 (failed) · Llama 3.3 70B 0.80 ·
 Mistral Large 3 0.85 · DeepSeek V3 0324 0.85 · Gemma 3 27B 0.80 · Mistral Small 3.2 0.75 · Llama 3.1 8B 0.55 ·
 Gemma 3 4B 0.45
+
+---
+
+# Part 5 (2026-11-17 00:42–00:50 UTC, still the 2026-11-16 session): diagnostics and gpt-oss-20b decision
+
+## Activity page check
+
+All 8 models that worked in the smoke test were answered by their pinned providers (checked on the OpenRouter
+Activity page).
+
+## Diagnostic requests (direct to OpenRouter, not through medarc-eval)
+
+One short MedQA question (the shortest of the first 20, 494 characters, exactly as medarc-eval sends it), exact
+pinned settings including `"n": 1` and `"usage": {"include": true}`. Key read from the environment, never
+printed. 2 of the 3 allowed requests were sent.
+
+**1. gpt-oss-20b, DeepInfra bf16, reasoning medium → HTTP 429 again (0.7 s).** Full error (account ID omitted):
+
+```json
+{"error": {"message": "Provider returned error", "code": 429,
+  "metadata": {
+    "raw": "openai/gpt-oss-20b is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok",
+    "provider_name": "DeepInfra", "is_byok": false,
+    "provider_error_code": "engine_overloaded",
+    "limit_source": "upstream_provider_shared_pool",
+    "remedy_hint": "Retry shortly, add your own provider key to use your own limits (https://openrouter.ai/workspaces/default/byok), or route to another provider with provider routing: https://openrouter.ai/docs/features/provider-routing."}}}
+```
+
+bf16 endpoints at 00:43 UTC: `deepinfra/bf16` 99.62% 24 h, no 30-min data (while refusing every request);
+`dekallm/bf16` 97.42% 24 h, 100% 30 min; `deepinfra/bf16/flex` 69.23% 24 h, 0% 30 min.
+
+**2. DeepSeek V3.2, GMICloud fp8, reasoning on → HTTP 200 (131.5 s).** `provider: "GMICloud"`,
+`finish_reason: "stop"`, 189 input / **10,749 output tokens (10,556 reasoning)**, cost $0.0033673536. The smoke
+test's 20× `400 - Provider returned error` was **not reproduced** with identical settings, so its cause is
+unknown, probably temporary on GMICloud's side. The question refers to a photo the model can't see, which may
+have made it reason longer than usual. GMICloud's endpoint lists `reasoning` and `include_reasoning` as
+supported (not `reasoning_effort`, not `n`; `n` was sent and accepted).
+
+**3. Not sent:** the "same settings without reasoning" request was only for the case where request 2 failed.
+
+Key usage: $1.211466871 (00:42:50) → $1.214834224 (00:50:35, 5 min after) = +$0.003367353, exactly the DeepSeek
+reply's cost. The 429 was not billed.
+
+## Decision (2026-11-16): gpt-oss-20b → CoreWeave fp4 (option C)
+
+DeepInfra's shared capacity was overloaded, and a provider that refuses requests mid-run is a bigger risk than
+the number-format mismatch with gpt-oss-120b. **Deviation for the write-up:** "fp4" may be NVFP4 rather than
+the release's MXFP4. gpt-oss-120b stays on Crusoe bf16. Pin table row 2 updated.
+
+Options considered: (A) wait and retry DeepInfra bf16; (B) DekaLLM bf16 (97.42% 24 h); (C) CoreWeave fp4
+(100%, chosen); (D) own DeepInfra key through OpenRouter (BYOK).
+
+---
+
+# Part 6 (2026-11-17 01:07–01:13 UTC, 2026-11-16 session): smoke test #2 for the two models that failed
+
+Script `scripts/smoke2_medqa_2026-11-16.sh`: MedQA first 20 questions, `-r 1 -c 4`, `MEDARC_INCLUDE_USAGE=true`,
+pinned as in the pin table (gpt-oss-20b CoreWeave fp4 effort medium; DeepSeek V3.2 GMICloud fp8 reasoning on).
+Dry runs matched before the paid run. Report: `scripts/smoke_report.py <log_dir> 2026-11-17T01:07:00Z`.
+
+## 1. Request errors / rejected provider settings
+
+| Model | Run | Result |
+|---|---|---|
+| gpt-oss-20b (CoreWeave fp4) | `e8ac34a2` | ✅ 20/20, no errors |
+| DeepSeek V3.2 (GMICloud fp8, reasoning on) | `9046ceed` | ✅ 20/20, no errors (the first smoke test's 400s did not recur) |
+
+To do: confirm on the Activity page that CoreWeave and GMICloud answered (checklist item).
+
+## 2. Blank answers
+
+Both: 0 blank, 0 unreadable, 0 truncated.
+
+## 3. Average tokens per question
+
+| Model | Input | Output avg | Output median | Output max |
+|---|---|---|---|---|
+| gpt-oss-20b | 279.3 | 532.8 | 367 | 1,587 |
+| DeepSeek V3.2 | 274.6 | **2,215.9** | 685 | **11,885** (example 16; also 7,458 on #0, 7,109 on #15) |
+
+DeepSeek V3.2's average is driven by a few very long answers, so it may be noisy over 1,273 questions.
+
+## 4. Full-MedQA cost estimate, all 10 models now measured
+
+| Model | Estimate |
+|---|---|
+| gpt-oss-120b | $0.121 |
+| gpt-oss-20b (CoreWeave fp4) | $0.099 |
+| DeepSeek V3.2 | $0.946 |
+| Llama 3.3 70B | $0.668 |
+| Mistral Large 3 (eu price) | $1.217 |
+| DeepSeek V3 0324 | $0.823 |
+| Gemma 3 27B | $0.214 |
+| Mistral Small 3.2 | $0.191 |
+| Llama 3.1 8B | $0.204 |
+| Gemma 3 4B | $0.073 |
+| **All 10** | **≈ $4.56** |
+
+Still more than the $3.77 left on the key (pending item 7: raise credits and the key limit).
+
+## Time (new)
+
+Seconds per question = average time for one answer (`timing.total`). Full-MedQA time = the run's wall time scaled
+to 1,273 questions at `-c 4`.
+
+| Model | s / question (max) | Full MedQA at `-c 4` |
+|---|---|---|
+| gpt-oss-120b | 1.9 (6.3) | 0.28 h |
+| gpt-oss-20b (CoreWeave fp4) | 4.0 (10.3) | 0.51 h |
+| DeepSeek V3.2 | 38.9 (193.1) | **5.16 h** |
+| Llama 3.3 70B | 5.7 (7.4) | 0.64 h |
+| Mistral Large 3 | 6.4 (12.9) | 0.73 h |
+| DeepSeek V3 0324 | 13.6 (25.4) | 1.36 h |
+| Gemma 3 27B | 12.6 (19.2) | 1.26 h |
+| Mistral Small 3.2 | 3.4 (5.0) | 0.42 h |
+| Llama 3.1 8B | 3.5 (4.8) | 0.43 h |
+| Gemma 3 4B | 10.1 (20.7) | 1.08 h |
+| **All 10, one after another** | | **≈ 11.9 h** |
+
+(The first 8 rows other than gpt-oss-20b and DeepSeek V3.2 come from smoke test #1. With 20 questions and 4 at a
+time, the scaled wall time is rough.)
+
+## 5. Key usage
+
+| When (UTC) | usage | Change |
+|---|---|---|
+| 01:07:29 (before) | $1.214834224 | |
+| 01:13:28 (right after) | $1.231254659 | +$0.016420435 |
+| 01:18:30 (5 min after) | $1.231254659 | no further change |
+
+Measured tokens × pinned prices = $0.0164, matching what was billed.
+
+## 6. Scores (20 questions; too few to mean anything)
+
+gpt-oss-20b 0.80 · DeepSeek V3.2 0.85

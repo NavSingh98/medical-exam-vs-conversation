@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 MODELS = [  # (OpenRouter ID, log name, price in $/M, price out $/M)
     ("openai/gpt-oss-120b", "gpt-oss-120b", 0.05, 0.25),
-    ("openai/gpt-oss-20b", "gpt-oss-20b", 0.03, 0.14),
+    ("openai/gpt-oss-20b", "gpt-oss-20b", 0.03, 0.13),
     ("deepseek/deepseek-v3.2", "deepseek-v3.2", 0.2088, 0.3096),
     ("meta-llama/llama-3.3-70b-instruct", "llama-3.3-70b", 0.71, 0.71),
     ("mistralai/mistral-large-2512", "mistral-large-3", 0.55, 1.65),
@@ -94,6 +94,11 @@ def main():
                 r["full"] = FULL * (r["in_avg"] * pin + r["out_avg"] * pout) / 1e6
             r["score"] = meta.get("avg_reward")
             r["time"] = meta.get("time")
+            secs = [x["timing"]["total"] for x in rows if isinstance(x.get("timing"), dict) and x["timing"].get("total")]
+            r["sec_avg"] = sum(secs) / len(secs) if secs else None
+            r["sec_max"] = max(secs) if secs else None
+            # wall-clock for full MedQA at the same concurrency: this run's wall time scaled to 1,273 questions
+            r["full_hours"] = (r["time"] / len(rows) * FULL / 3600) if r["time"] and rows else None
         rows_out.append(r)
 
     print("\n1. REQUEST ERRORS / REJECTED SETTINGS")
@@ -120,6 +125,12 @@ def main():
             tot20 += r["cost20"]
             print(f"  {r['model']}: this run ${r['cost20']:.4f}; full MedQA ${r['full']:.3f}")
     print(f"  TOTAL: this run ${tot20:.4f}; full MedQA ${tot:.2f}")
+    print("\nTIME (seconds per question = average time for one answer; full-MedQA time = this run's wall time")
+    print("      scaled to 1,273 questions at the same -c)")
+    for r in rows_out:
+        if r.get("sec_avg") is not None:
+            print(f"  {r['model']}: {r['sec_avg']:.1f} s/question (max {r['sec_max']:.1f}); run wall time {r['time']:.0f} s;"
+                  f" full MedQA ≈ {r['full_hours']:.2f} h")
     print("\n6. SCORES (20 questions)")
     for r in rows_out:
         if r["run"]:
