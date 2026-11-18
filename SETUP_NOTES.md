@@ -143,16 +143,26 @@ change by 0–0.9 points. Two disclosed limitations of the letter-only rule; nei
 DeepSeek V3 0324 88.7%, Llama 3.3 70B 85.3%, gpt-oss-20b 83.2%, Gemma 3 27B 77.8%, Mistral Small 3.2 76.5%,
 Llama 3.1 8B 62.2%, Gemma 3 4B 52.6%.
 
+**Decided (2026-11-18, HealthBench model list):** **all 10 models go to HealthBench**, with the same pins and
+reasoning settings as MedQA (pin table in the notes file; Mistral Small 3.2 on DeepInfra fp8). The **primary**
+MedQA scores are the 2026-11-18 results above; the letter-only score is the robustness check. **MedQA is done.**
+
+**Grader burst test (2026-11-18, 17:24–17:26 UTC, paid, approved):** 60 tiny requests in ~59 s (one launched per
+second) to each grader through OpenRouter (`scripts/burst_test_graders_2026-11-18.py`; per-request log in
+`logs/burst_2026-11-18/`). **gpt-4.1: 60/60 answered, 0 × 429. gpt-4.1-mini: 60/60, 0 × 429.** Both answered by
+OpenAI; no rate-limit headers returned. Median reply time 0.9 s (gpt-4.1) and 0.8 s (mini). Cost from replies
+$0.00739; key usage $6.14256085 (17:23:54) → $6.14995285 (17:31:34) = **$0.00739**, an exact match. **The 20 requests/minute new-account limit no longer applies** at 60/min, most
+likely lifted when credits were added. Not tested: rates above 60/min, or long prompts (real grader prompts are
+thousands of tokens, so a tokens-per-minute limit could still exist). Keep the guard on; it still catches
+any 429.
+
 **Pending:**
-1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
-   it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*
-2. Pick the model list. *MedQA candidate pool decided (2026-11-16, above). Provider pinning works without
-   code changes: `--sampling-args '{"provider": {"order": [...], "allow_fallbacks": false}, ...}'`, checked
-   on the fake server (2026-11-16). Deviations accepted and Qwen3 Thinking dropped (above); pin table and
-   MedQA cost estimate in the notes file. Still to do: confirm DeepSeek V3.2 as Qwen3 Thinking's replacement
-   (recommended) and its reasoning setting, decide gpt-oss-20b's provider (CoreWeave fp4 vs DeepInfra bf16),
-   then pick the HealthBench list from MedQA scores.*
-3. Set the full-study sample (number of conversations, seed, full MedQA).
+1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). Guard rate
+   for gpt-4.1 can rise from 15/min to just under the tested rate (e.g. 50/min); not yet changed. Earlier: the
+   grader guard (section 6) avoided the rejections at 15/min, but that pace means ≈ 5 h per model.*
+2. ~~Pick the model list.~~ *Done 2026-11-18: all 10 models, same pins and reasoning settings as MedQA.*
+3. Set the full-study sample (number of conversations, seed). *Full MedQA: **done** (2026-11-18, all 10
+   models, 1,273 questions; primary scores above).*
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
 5. ~~Retry MedQA Q35.~~ *Dropped 2026-11-17: the full run asks it again.*
 6. Confirm the HealthBench mirror matches OpenAI's official data.
@@ -602,6 +612,7 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `smoke_medqa_2026-11-16.sh <log_dir>` | Runs the 10 pinned MedQA smoke commands (first 20 questions each), one model at a time, no retries; logs start/end/exit per model. Run from anywhere | **Paid** (~$0.05) |
 | `smoke_report.py <log_dir> <since_iso_utc>` | Report for those smoke runs: request errors, blank/unreadable answers (benchmark's own parser), average tokens, full-MedQA cost at pinned prices, seconds per question and full-MedQA time, scores last. Run from `medmarks/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 uv run python ../scripts/smoke_report.py …` | Free |
 | `smoke2_medqa_2026-11-16.sh <log_dir>` | Second smoke test: same as above for gpt-oss-20b (CoreWeave fp4) and DeepSeek V3.2 (GMICloud fp8, reasoning on) only | **Paid** (~$0.02) |
+| `burst_test_graders_2026-11-18.py <out_file> [model ...]` | Sends 60 tiny requests ("Hi", `max_tokens` 16) to each grader, one launched per second, and counts 429s; saves status, error text and rate-limit headers per request. Run with `python3 -I` from the project folder | ~1 cent |
 
 `regrade_failed.py` currently re-grades **gpt-4.1** only (the `JUDGE` constant at the top); change it to
 re-grade a different grader. It picks up the guard's `failed` flags (incl. unreadable replies) when present.
