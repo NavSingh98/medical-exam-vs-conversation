@@ -220,6 +220,63 @@ following is flagged as the noisiest** (≈ 255 criteria per model in 500 conver
 | communication quality | 461 | 8.0 | 452 |
 | instruction following | 259 | 4.5 | 255 |
 
+**Decided (2026-11-18, HealthBench reply-length cap):** **`max_tokens` 16,384 for every tested model** (Gemma 3
+4B's provider already caps there). It applies to the tested model's reply only, not the graders. **Pre-set rule
+for the HealthBench smoke test:** if a reply hits the cap, check whether it is a **runaway** (stuck repeating
+itself). A runaway means the cap did its job. **Any other reply hitting the cap**, including one left empty
+because reasoning used up the cap, means **the cap rises to 32,768 for all 10 models before the full run.**
+MedQA ran without a cap; that is acceptable because a cap only affects replies that reach it.
+
+**Free checks for the cap (2026-11-18, no API calls):**
+1. **How the cap is passed:** `medarc-eval healthbench … -t 16384` (`--max-tokens`) puts it in the tested model's
+   `sampling_args`; the `verifiers` library renames it to **`max_completion_tokens`** before sending
+   (`verifiers/clients/openai_chat_completions_client.py:256`). On the local fake server (`mock_judge_server.py`,
+   1 conversation, seed 2026, both graders, dummy keys), the tested-model request carried, for gpt-oss-120b,
+   `max_completion_tokens: 16384` + `provider` {crusoe, bf16, no fallbacks} + `reasoning` {effort: medium}; for
+   Llama 3.1 8B, `max_completion_tokens: 16384` + `provider` {coreweave, bf16, no fallbacks}, no `reasoning`. **The
+   grader requests (gpt-4.1, gpt-4.1-mini) carried only `temperature` 0.5 and `top_p` 1.0, no length cap**: the cap
+   applies to the tested model only. OpenRouter's parameters page says `max_completion_tokens` "shares
+   `max_tokens` semantics, including the reasoning-token caveat above", so the renamed field is honored.
+2. **OpenRouter reasoning docs** (openrouter.ai/docs/use-cases/reasoning-tokens and /api-reference/parameters,
+   read 2026-11-18):
+   - Reasoning counts against the cap: "On most providers, the request's `max_output_tokens` limit applies to
+     reasoning and visible output combined." "If the model spends all of it reasoning, the response returns
+     `finish_reason: "length"` with an empty `content`," "and the reasoning tokens are still billed."
+   - Effort as a share of the cap: "The percentages below are of the request's output token limit
+     (`max_output_tokens`, or `max_tokens` on Chat Completions)": "`"effort": "medium"` - Allocates a moderate
+     portion of tokens (approximately 50% of the limit)". And: "For models that only support
+     `reasoning.max_tokens`, the effort level will be set based on the percentages above." Effort is listed as
+     "Currently supported by OpenAI reasoning models (o1 series, o3 series, GPT-5 series) and Grok models".
+   - `enabled: true`: "Enables reasoning at the "medium" effort level with no exclusions."
+   - **Neither gpt-oss nor DeepSeek V3.2 is named.** The docs do not say whether `max_tokens` changes how much
+     these two reason, beyond the cut-off. The percentage rule reads as applying where a model takes a token
+     budget rather than an effort level; whether OpenRouter turns "medium" into a budget for either model is
+     not stated, so a change in reasoning amount can't be ruled out from the docs.
+3. **Output lengths in existing results** (`output_lengths.py`; `output_tokens` includes reasoning tokens):
+
+| Model (final MedQA run) | Largest output | Median | Over 16,384 |
+|---|---|---|---|
+| gpt-oss-120b (`85bdfbd5`) | 1,925 | 236 | 0 |
+| DeepSeek V3.2 (`6dcd26fe_reask`) | **50,570** | 673 | **42** |
+| Mistral Large 3 (`7f4273df`) | 1,792 | 536 | 0 |
+| DeepSeek V3 0324 (`fbfe4ff0`) | 1,777 | 523 | 0 |
+| Llama 3.3 70B (`f690cb7f`) | 999 | 546 | 0 |
+| gpt-oss-20b (`37091dbd`) | 7,259 | 438 | 0 |
+| Gemma 3 27B (`f9ae6b81`) | 1,131 | 519 | 0 |
+| Mistral Small 3.2 (`daf1b907`) | 16,384 | 428 | 0 (1 at exactly 16,384) |
+| Llama 3.1 8B (`8b46a199`) | **117,754** | 506 | **4** |
+| Gemma 3 4B (`47f23dd2`) | 1,954 | 505 | 0 |
+| *HealthBench pilot, gpt-oss-20b (`56b20bc8`, 20 replies)* | 2,691 | 1,432 | 0 |
+
+   - **Llama 3.1 8B's 4 and Mistral Small 3.2's 1 are runaways** (text compresses to 1–3% of its size: repeated
+     loops; all scored wrong). Mistral Small's stopped at exactly 16,384, so its DeepInfra endpoint appears to
+     cap there too.
+   - **DeepSeek V3.2's 42 (3.3% of questions) are not runaways:** normal reasoning (compresses to ~25%, like
+     ordinary text) that ended in a real answer; 26 of the 42 were scored correct. With a 16,384 cap each would
+     have been cut off during reasoning, most likely with empty content. **8 of the 42 were over 32,768** (3
+     correct). If HealthBench replies behave like this, the pre-set rule's "other reply hitting the cap" case is
+     likely to occur for DeepSeek V3.2 in the smoke test.
+
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). Guard rate
    for gpt-4.1 can rise from 15/min to just under the tested rate (e.g. 50/min); not yet changed. Earlier: the
@@ -666,6 +723,9 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 
 | Script | What it does | Cost |
 |---|---|---|
+| `hb_counts.py <healthbench.jsonl>` | Counts conversations, criteria and criteria per axis in a HealthBench data file, with expected counts in 500 and grading time at 15/min and 50/min (used 2026-11-18 on the local `healthbench-regular` copy). Run with `python3 -I` | Free |
+| `sample_check.py <pilot results.jsonl>` | Draws the seed-2026 sample of 500 exactly as the tool does (`shuffle(seed=2026)`, first 500), checks its first 20 match the pilot's 20 in order, and compares themes and axes with the full data. Run from `medmarks/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 .venv/bin/python ../scripts/sample_check.py …` | Free |
+| `output_lengths.py <cap> <label>=<run_dir> …` | Per run: rows, largest and median output tokens (including reasoning), and how many outputs are over `<cap>`, from `results.jsonl` `token_usage`. Run with `python3 -I` | Free |
 | `check_sample.py <seed or none> <n> <out.json>` | Lists which conversations `-n` would pick (IDs, themes, criteria counts), using the tool's own loader | Free |
 | `regrade_failed.py list <run_dir>` | Lists the failed gpt-4.1 grader calls in a run and prints one full grader prompt | Free |
 | `regrade_failed.py verify <run_dir> <mock_url> <capture_file>` | Runs the tool's own grading code against a local fake server (start `mock_judge_server.py <port> <capture_file>` first) and checks the rebuilt prompts are byte-identical | Free |
