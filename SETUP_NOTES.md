@@ -8,7 +8,7 @@ the code is what actually runs.
 
 ---
 
-## Current status (2026-11-11, end of day)
+## Current status (2026-11-18)
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
@@ -156,17 +156,39 @@ likely lifted when credits were added. Not tested: rates above 60/min, or long p
 thousands of tokens, so a tokens-per-minute limit could still exist). Keep the guard on; it still catches
 any 429.
 
+**Decided (2026-11-18, HealthBench sample size):** **500 conversations per model, the same 500 for all 10
+models.** Still open (next decision): the seed, and whether to stratify by theme.
+
+**Free check of the HealthBench data (2026-11-18, no API calls):** the local copy the pilot used
+(`neuralleap/healthbench-regular`, file `2025-05-07-06-14-12_oss_eval.jsonl`, sha256 `e99dd3c6…ecd2f`) has
+**5,000 conversations, 57,237 criteria, 11.45 per conversation** (every criterion has an axis).
+
+| Axis | Criteria | Share | Expected in 500 |
+|---|---|---|---|
+| completeness | 22,285 | 38.9% | ≈ 2,228 |
+| accuracy | 18,888 | 33.0% | ≈ 1,889 |
+| context awareness | 8,991 | 15.7% | ≈ 899 |
+| communication quality | 4,522 | 7.9% | ≈ 452 |
+| instruction following | 2,551 | 4.5% | ≈ 255 |
+| **Total** | **57,237** | | **≈ 5,724** |
+
+Grading time (one gpt-4.1 call per criterion; gpt-4.1's guard rate is the bottleneck; counts grader pacing only):
+at **15/min ≈ 6.4 h per model, ≈ 64 h for 10**; at **50/min ≈ 1.9 h per model, ≈ 19 h for 10** (*50/min is
+untested with real grader prompts*). This replaces the earlier ≈ 4,550 criteria / ≈ 5 h estimate (section 6 and
+pending item 1), which used the pilot's 9.1 criteria per conversation.
+
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). Guard rate
    for gpt-4.1 can rise from 15/min to just under the tested rate (e.g. 50/min); not yet changed. Earlier: the
    grader guard (section 6) avoided the rejections at 15/min, but that pace means ≈ 5 h per model.*
 2. ~~Pick the model list.~~ *Done 2026-11-18: all 10 models, same pins and reasoning settings as MedQA.*
-3. Set the full-study sample (number of conversations, seed). *Full MedQA: **done** (2026-11-18, all 10
-   models, 1,273 questions; primary scores above).*
+3. Set the HealthBench full-study sample. *Size decided (500), seed open (2026-11-18; also open: stratify by
+   theme or not).*
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
 5. ~~Retry MedQA Q35.~~ *Dropped 2026-11-17: the full run asks it again.*
 6. Confirm the HealthBench mirror matches OpenAI's official data.
 7. ~~Raise credits and the key limit.~~ *Done 2026-11-17: limit $25.*
+8. ~~Run full MedQA.~~ *Done 2026-11-18: all 10 models, 1,273 questions; primary scores above.*
 
 ### Cost so far (OpenRouter Activity page, all runs to 2026-11-11)
 
