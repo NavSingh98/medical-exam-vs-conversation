@@ -32,7 +32,8 @@ the code is what actually runs.
   covers the broad question.
 - **Graders:** `openai/gpt-4.1` (main) and `openai/gpt-4.1-mini` (robustness check), both grading every
   conversation, on the same replies.
-- **Budget:** up to $500 total. Estimate about $220 for 8 models with both graders on 500 conversations each.
+- **Budget:** up to $500 total. Estimate (re-done 2026-11-18): about **$289** in grader calls for 10 models with
+  both graders on 500 conversations each (working in the 2026-11-18 cost entry below; earlier: $220 for 8 models).
 
 **Decided (2026-11-16): failed grader calls are flag-only; no automatic safety stop.** When a grader keeps
 failing, the run continues, every failure is flagged in `results.jsonl`, and a `SAFETY THRESHOLD REACHED`
@@ -174,16 +175,59 @@ models.** Still open (next decision): the seed, and whether to stratify by theme
 
 Grading time (one gpt-4.1 call per criterion; gpt-4.1's guard rate is the bottleneck; counts grader pacing only):
 at **15/min ≈ 6.4 h per model, ≈ 64 h for 10**; at **50/min ≈ 1.9 h per model, ≈ 19 h for 10** (*50/min is
-untested with real grader prompts*). This replaces the earlier ≈ 4,550 criteria / ≈ 5 h estimate (section 6 and
-pending item 1), which used the pilot's 9.1 criteria per conversation.
+untested with real grader prompts*). This replaces the earlier ≈ 4,550 criteria / ≈ 5 h estimate, which used the
+pilot's 9.1 criteria per conversation; section 6 and pending item 1 now use the new figures.
+
+**Decided (2026-11-18, HealthBench sample, final):** **seed 2026** (the pilot's seed), simple random sample of
+**500**, **no stratification by theme**, the same 500 for all 10 models. **This seed is final: the sample is never
+re-drawn, whatever later checks show.** In the tool: `sample_seed=2026` and `-n 500` (the seed shuffles the full
+5,000, then the first 500 are taken).
+
+**Decided (2026-11-18, analysis plan, pre-registered):** the **pre-registered test is accuracy vs completeness**
+(does MedQA predict HealthBench accuracy better than completeness?). **Secondary results:** context awareness,
+communication quality and instruction following, reported but not tested as the main question. **Instruction
+following is flagged as the noisiest** (≈ 255 criteria per model in 500 conversations).
+
+**HealthBench cost re-estimate (2026-11-18)**, from the pilot-era cost per grader call (cost table below):
+- gpt-4.1: $0.99 ÷ 234 calls = **$0.004231 per call**. gpt-4.1-mini: $0.148 ÷ 182 calls = **$0.000813 per call**.
+- Both graders judge every criterion: $0.004231 + $0.000813 = **$0.005044 per criterion**.
+- Per model: 5,724 criteria × $0.005044 ≈ **$28.87**. **10 models ≈ $289** (gpt-4.1 ≈ $242, mini ≈ $47).
+- Not included: the tested models' own replies (small: all 10 models on full MedQA cost $4.67), and any
+  re-grades. Caveat: cost per call grows with reply length, and the pilot graded only gpt-oss-20b's replies, so
+  models that write longer replies will cost more per call. Spent so far ≈ $6.15 of the $500 budget.
+
+**Free check of the actual sample (2026-11-18, local data only, no API calls):** drawn the same way the tool does
+(`datasets` `shuffle(seed=2026)` on `neuralleap/healthbench-regular`, first 500), offline.
+- **The first 20 are the pilot's 20** (run `56b20bc8`): same `prompt_id`s, same order. 500 unique conversations.
+- **Criteria in the sample: 5,750** (11.50 per conversation; 5,724 expected). At that count: ≈ 6.4 h per model at
+  15/min, ≈ 1.9 h at 50/min; grader cost ≈ $29.0 per model, ≈ $290 for 10.
+
+| Theme | Sample | Sample % | Full % | Diff (pts) |
+|---|---|---|---|---|
+| global_health | 114 | 22.8 | 21.9 | +0.9 |
+| hedging | 103 | 20.6 | 21.4 | −0.8 |
+| communication | 102 | 20.4 | 18.4 | +2.0 |
+| emergency_referrals | 53 | 10.6 | 9.6 | +1.0 |
+| context_seeking | 51 | 10.2 | 11.9 | −1.7 |
+| health_data_tasks | 44 | 8.8 | 9.5 | −0.7 |
+| complex_responses | 33 | 6.6 | 7.2 | −0.6 |
+
+| Axis | Sample criteria | Sample % | Expected (full-data rate) |
+|---|---|---|---|
+| completeness | 2,247 | 39.1 | 2,228 |
+| accuracy | 1,858 | 32.3 | 1,889 |
+| context awareness | 925 | 16.1 | 899 |
+| communication quality | 461 | 8.0 | 452 |
+| instruction following | 259 | 4.5 | 255 |
 
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). Guard rate
    for gpt-4.1 can rise from 15/min to just under the tested rate (e.g. 50/min); not yet changed. Earlier: the
-   grader guard (section 6) avoided the rejections at 15/min, but that pace means ≈ 5 h per model.*
+   grader guard (section 6) avoided the rejections at 15/min, but that pace means ≈ 6.4 h per model (≈ 5,724
+   criteria in 500 conversations); at 50/min ≈ 1.9 h per model, untested with real grader prompts.*
 2. ~~Pick the model list.~~ *Done 2026-11-18: all 10 models, same pins and reasoning settings as MedQA.*
-3. Set the HealthBench full-study sample. *Size decided (500), seed open (2026-11-18; also open: stratify by
-   theme or not).*
+3. ~~Set the HealthBench full-study sample.~~ *Done 2026-11-18: seed 2026, simple random 500, no
+   stratification, same 500 for all 10 models; final.*
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
 5. ~~Retry MedQA Q35.~~ *Dropped 2026-11-17: the full run asks it again.*
 6. Confirm the HealthBench mirror matches OpenAI's official data.
@@ -490,7 +534,8 @@ against a per-minute limit. So I added an optional guard (2026-11-16):
   for one grader, this is logged once: `SAFETY THRESHOLD REACHED for <grader>: … Run continues and failures
   are flagged. Check credits and the key limit, then re-grade after the run.` The run is never stopped.
 - **Speed:** 15/min ≈ 4 s per gpt-4.1 call, and a criterion waits for both graders, so 500 conversations
-  (~4,550 criteria) ≈ 5 h per model.
+  (≈ 5,724 criteria, 11.45 per conversation in the full data) ≈ 6.4 h per model; at 50/min ≈ 1.9 h per model
+  (untested with real grader prompts). Figures updated 2026-11-18 (earlier: ≈ 4,550 criteria, ≈ 5 h).
 - **Saved in git:** second commit on branch `local/healthbench-sample-seed`; copy in
   `patches/0002-healthbench-grader-pacing-retries.patch` (apply after 0001).
 - **Tested (free, 2026-11-16):** `test_grader_guard.py`, 33/33 checks, against a local fake server. End to
