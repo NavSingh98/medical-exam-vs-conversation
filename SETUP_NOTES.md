@@ -92,6 +92,26 @@ test for these two models was run (`scripts/smoke2_medqa_2026-11-16.sh`, 2026-11
 2,216 output tokens per question (median 685, max 11,885). **All 10 pinned models now work.** Full MedQA, all 10,
 measured: **≈ $4.56** and **≈ 11.9 h** at `-c 4` (DeepSeek V3.2 alone ≈ 5.2 h). Notes file, Part 6.
 
+**Updates (2026-11-17):**
+- **Activity page check:** in smoke test 2, gpt-oss-20b was answered by CoreWeave and DeepSeek V3.2 by GMICloud.
+  **All 10 pinned providers are now confirmed.**
+- **Credits:** $20 added and the medbench-pilot key limit raised to **$25**. Free key check (2026-11-17 20:09 UTC):
+  `limit` 25, `usage` $1.231254659, `limit_remaining` $23.768745341.
+- **MedQA Q35 retry (run `2be78da2`) dropped:** the full run asks Q35 again with the final pinned settings.
+
+**Full MedQA run (2026-11-17 20:43 → 2026-11-18 02:02 UTC), all 10 models, 1,273 questions** (notes file, Part 7).
+First launch (7 lanes at once) ran out of memory (WSL has 2.7 GB; one MedQA process ≈ 650 MB, ~700 MB at start);
+re-run in 2 staggered lanes. Cost **$4.67** (key usage $1.231254659 → $5.904632555). 0 blank answers, so no
+retries. Scores (± 95% margin): gpt-oss-120b 91.7% (±1.5), Mistral Large 3 89.2% (±1.7), DeepSeek V3 0324 88.7%
+(±1.7), Llama 3.3 70B 85.3% (±1.9), gpt-oss-20b 83.2% (±2.1), Gemma 3 27B 77.8% (±2.3), Llama 3.1 8B 62.2% (±2.7),
+Gemma 3 4B 52.6% (±2.7). **Two problems, not resolved yet:**
+- **Mistral Small 3.2: invalid** — all 1,273 requests failed `404 No endpoints found … quantization: unknown`;
+  Mistral's endpoint for this model is gone from OpenRouter. Needs a new pin.
+- **DeepSeek V3.2: 81.1%, not valid as is** — 119 requests failed (`400`, GMICloud, in bursts), and 62 answers
+  were marked wrong for format (27 without `<answer>` tags; 35 with the whole explanation inside the tags), 53 of
+  them naming the correct letter. Score on answered questions 89.5%; ≈ 94% if the failures and format cases are
+  set aside, matching Vals.
+
 **Pending:**
 1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
    it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*
@@ -103,9 +123,9 @@ measured: **≈ $4.56** and **≈ 11.9 h** at `-c 4` (DeepSeek V3.2 alone ≈ 5.
    then pick the HealthBench list from MedQA scores.*
 3. Set the full-study sample (number of conversations, seed, full MedQA).
 4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
-5. Retry MedQA Q35.
+5. ~~Retry MedQA Q35.~~ *Dropped 2026-11-17: the full run asks it again.*
 6. Confirm the HealthBench mirror matches OpenAI's official data.
-7. Raise credits and the key limit.
+7. ~~Raise credits and the key limit.~~ *Done 2026-11-17: limit $25.*
 
 ### Cost so far (OpenRouter Activity page, all runs to 2026-11-11)
 
@@ -585,6 +605,12 @@ re-grade a different grader. It picks up the guard's `failed` flags (incl. unrea
 10. **OpenRouter's uptime figures don't count refusals from an overloaded shared pool.** On 2026-11-16 DeepInfra
     (gpt-oss-20b, bf16) showed 99.6% 24 h uptime while refusing every request with `429 engine_overloaded`.
     Uptime alone can't confirm a provider will answer; a small smoke run can.
+11. **A model can "finish" with exit code 0 even when every request failed.** In the full MedQA run (2026-11-17)
+    Mistral Small 3.2 "answered" all 1,273 questions in 22 s, scored 0, and `medarc-eval` still exited 0: every
+    request had failed with `404 No endpoints found` (the pinned provider had disappeared), and the tool records
+    a failed request as a row with an `error` field instead of stopping. **Always check the error count, not the
+    exit code.** `scripts/full_medqa_status.sh` now prints each model's error count (and `smoke_report.py` /
+    `grader_failures.py` do for their runs).
 
 ---
 

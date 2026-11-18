@@ -582,3 +582,105 @@ Measured tokens × pinned prices = $0.0164, matching what was billed.
 ## 6. Scores (20 questions; too few to mean anything)
 
 gpt-oss-20b 0.80 · DeepSeek V3.2 0.85
+
+---
+
+# Part 7 (2026-11-17 20:43 → 2026-11-18 02:02 UTC): full MedQA run, 1,273 questions × 10 models
+
+Script `scripts/full_medqa_2026-11-17.sh` (2 lanes after the first 7-lane launch ran out of memory at 20:15 UTC;
+nothing was billed or saved by that launch). Logs: `logs/full_medqa_2026-11-17/` (not in git). All lanes exited
+0 — which, as it turned out, says nothing about errors (SETUP_NOTES gotcha 11).
+
+| Model | Run | Started → ended (UTC) |
+|---|---|---|
+| DeepSeek V3.2 | `6dcd26fe` | 20:43 → 23:55 |
+| gpt-oss-120b | `85bdfbd5` | 20:45 → 20:59 |
+| gpt-oss-20b | `37091dbd` | 20:59 → 21:40 |
+| Llama 3.3 70B | `f690cb7f` | 21:40 → 22:12 |
+| Mistral Large 3 | `7f4273df` | 22:12 → 22:54 |
+| DeepSeek V3 0324 | `fbfe4ff0` | 22:54 → 23:42 |
+| Gemma 3 27B | `f9ae6b81` | 23:42 → 00:46 |
+| Mistral Small 3.2 | `71b418ce` | 00:46 → 00:46 (22 s) |
+| Llama 3.1 8B | `8b46a199` | 00:46 → 01:30 |
+| Gemma 3 4B | `47f23dd2` | 01:30 → 02:02 |
+
+## Problem 1: Mistral Small 3.2 — every request failed (invalid run)
+
+1,273 / 1,273 rows: `404 - No endpoints found for the request with quantization: unknown`. One direct request
+(2026-11-18 02:06 UTC, exact pinned settings) returned the same 404; OpenRouter's routing details:
+`"routing_funnel": [{"step": "Initial Endpoints", "endpoint_count": 5}, {"step": "Filter by Tier Endpoint Rows",
+"endpoint_count": 4, ...}], "failed_routing_step": "Filter by Quantization"`. **Cause: Mistral's own endpoint is
+no longer listed for this model on OpenRouter** (now only DeepInfra fp8 ×3 tiers, Venice fp8, Parasail bf16 at
+15.6% uptime). It existed in the 2026-11-16 smoke test. Not billed. Not re-run (needs a decision on a new pin).
+
+## Problem 2: DeepSeek V3.2 scored 0.811 — mostly not medical mistakes
+
+| What | Count (of 1,273) |
+|---|---|
+| Answered and marked correct | 1,033 |
+| **Request failed** (`400 - Provider returned error`, GMICloud; in bursts 22:00–22:20 and 23:00–23:10 UTC) | **119** |
+| Answered, no `<answer>` tags (unreadable to the grader) | 27 (18 of them name the correct letter in bold text) |
+| Answered with the correct letter inside `<answer>`, but the **whole explanation also inside the tags**, so the grader matched nothing (`method='none'`) | 35 |
+| Answered and genuinely wrong | 59 |
+| Blank / cut off | 0 / 0 |
+
+- Score on the 1,154 answered questions: 0.895. If the 119 failures had been answered at that rate and the 53
+  format cases with the correct letter were counted right, it would be ≈ 0.94, matching Vals' ~94%. **The 0.811
+  is not a fair measure of the model.**
+- No "reasoning reached the right answer but the final answer was recorded differently" pattern like Q35: in
+  the 5 sampled wrong answers, two (160, 1164) agree with their reasoning and are wrong on the medicine; two
+  (804, 1071) give the correct answer in bold without tags; one (1032) puts "B. Immediate debridement…" plus
+  the explanation inside the tags.
+- Same format checks for the other models (wrong answers caused by format): gpt-oss-20b 31 untagged (19 with the
+  correct letter) + 1 long-tag; Llama 3.1 8B 25 untagged (7 correct letter); Gemma 3 4B 7 (3); Mistral Large 3
+  2 (2) + 4 long-tag; gpt-oss-120b 4 (3); others ≤ 2.
+
+## Blank answers (rule: retry once, still blank = wrong)
+
+**0 blank answers for all 8 models in the retry plan**, so no retries were sent (cost $0). (Mistral Small 3.2 and
+DeepSeek V3.2 excluded from the retry step as instructed; DeepSeek V3.2 also has 0 blanks.)
+
+## Final MedQA scores (n = 1,273; blanks = 0; 95% margin of error = ±1.96·√(p(1−p)/n))
+
+| Rank | Model | Score | Correct | ± |
+|---|---|---|---|---|
+| 1 | gpt-oss-120b (Crusoe bf16) | 91.7% | 1,167 | 1.5 |
+| 2 | Mistral Large 3 (Mistral) | 89.2% | 1,136 | 1.7 |
+| 3 | DeepSeek V3 0324 (GMICloud fp8) | 88.7% | 1,129 | 1.7 |
+| 4 | Llama 3.3 70B (CoreWeave fp16) | 85.3% | 1,086 | 1.9 |
+| 5 | gpt-oss-20b (CoreWeave fp4) | 83.2% | 1,059 | 2.1 |
+| — | DeepSeek V3.2 (GMICloud fp8) ⚠ | 81.1% | 1,033 | 2.1 | ← 119 failed requests counted wrong; not valid as is |
+| 6 | Gemma 3 27B (Nebius fp8) | 77.8% | 991 | 2.3 |
+| 7 | Llama 3.1 8B (CoreWeave bf16) | 62.2% | 792 | 2.7 |
+| 8 | Gemma 3 4B (DeepInfra bf16) | 52.6% | 670 | 2.7 |
+| — | Mistral Small 3.2 ⚠ | 0% | 0 | — | ← every request failed; invalid |
+
+**Within about 2 points:** Mistral Large 3 vs DeepSeek V3 0324 (0.5); gpt-oss-20b vs DeepSeek V3.2 (2.0, but
+V3.2's score isn't valid); borderline: Llama 3.3 70B vs gpt-oss-20b (2.1).
+
+## Cost and time per model (tokens × pinned prices; time = run wall time at `-c 4`)
+
+| Model | Avg in / out tokens | Cost | Time |
+|---|---|---|---|
+| gpt-oss-120b | 301 / 302 | $0.115 | 13 min |
+| gpt-oss-20b | 296 / 645 | $0.118 | 40 min |
+| DeepSeek V3.2 | 290 / 2,586 (1,154 answered; max 50,570) | $0.994 | 3 h 11 min |
+| Llama 3.3 70B | 246 / 544 | $0.714 | 32 min |
+| Mistral Large 3 | 238 / 554 | $1.330 at eu price ($1.21 at zdr price) | 42 min |
+| DeepSeek V3 0324 | 228 / 538 | $0.864 | 48 min |
+| Gemma 3 27B | 244 / 526 | $0.232 | 1 h 3 min |
+| Mistral Small 3.2 | — | $0 (all failed) | 22 s |
+| Llama 3.1 8B | 247 / 876 (**max 117,754**: one runaway answer, 1,080 s) | $0.315 | 43 min |
+| Gemma 3 4B | 244 / 514 | $0.081 | 32 min |
+| **Total** | | **$4.76 computed; $4.67 billed** | 5 h 18 min wall clock |
+
+## Key usage
+
+| When (UTC) | usage |
+|---|---|
+| 2026-11-17 20:43:36 (before) | $1.231254659 |
+| right after (02:02) | not read (Claude Code had been exited) |
+| 2026-11-18 02:06:24 (4.5 min after) | $5.904632555 |
+| 2026-11-18 02:08:22 (6.5 min after) | $5.904632555 |
+
+Run cost: **$4.673377896**. The Mistral Small 3.2 diagnostic request (404) was not billed.
