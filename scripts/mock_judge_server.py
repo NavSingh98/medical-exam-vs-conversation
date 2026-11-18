@@ -1,4 +1,4 @@
-"""Fake grader server on localhost: records each request body, replies 'criteria_met: false'."""
+"""Fake grader server on localhost: records each request body (with arrival time "t"), replies 'criteria_met: false'."""
 import json
 import sys
 import time
@@ -12,7 +12,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         with open(LOG, "a") as f:
-            f.write(json.dumps({"path": self.path, "body": json.loads(body)}) + "\n")
+            f.write(json.dumps({"t": time.time(), "path": self.path, "body": json.loads(body)}) + "\n")
         resp = {"id": "mock", "object": "chat.completion", "created": int(time.time()), "model": "mock",
                 "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": CONTENT}}],
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}

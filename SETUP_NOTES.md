@@ -363,6 +363,32 @@ awake, one Ubuntu window open.
   2.7 GB, so one run at a time fits. Caveats: summing each process's resident memory can double-count shared
   pages, and 4 conversations can't show whether memory grows over 500.
 
+**Prepared, NOT yet run (2026-11-18): HealthBench test run, all 10 models** (awaiting the go-ahead).
+**For setup checks only: its scores are not used in the study.**
+- **What:** the first 20 conversations of the seed-2026 sample of 500 (these are the pilot's 20, 182 criteria),
+  one model at a time, in a detached tmux session `hbtest`: `scripts/healthbench_test_2026-11-18.sh start`.
+  Flags: `-n 20 -r 1 -c 4 --sample-seed 2026 --make-dataset`, each model's pin and reasoning setting from the pin
+  table, **no `-t`**, graders `openai/gpt-4.1` + `openai/gpt-4.1-mini`, `--judge-max-calls-per-minute 50
+  --judge-max-calls-per-minute 300 --judge-max-attempts 6`, `MEDARC_INCLUDE_USAGE=true`, data offline. After each
+  model the script waits 5 minutes and reads key usage, so each model's real cost is the change across it.
+  Logs: `logs/healthbench_test_2026-11-18/`. Report afterwards: `scripts/healthbench_test_report.py <log_dir>`.
+- **Fake-server dry run (free, 20:10–20:16 UTC):** the same script in `fake` mode, 3 conversations per model,
+  dummy keys, `mock_judge_server.py`. All 10 exited 0. For every model: the tested-model request carried exactly
+  its pin and reasoning setting (gpt-oss ×2 effort medium, DeepSeek V3.2 enabled, others none) and **no
+  `max_tokens` / `max_completion_tokens`**; grader requests were gpt-4.1 and gpt-4.1-mini with `temperature` 0.5,
+  `top_p` 1.0 and no cap; **gpt-4.1 calls 1.200 s apart** (median for each model; range 1.186–1.215 s); 19 + 19
+  grader calls per model. `MEDARC_INCLUDE_USAGE=true` also adds `usage: {include: true}` to the grader requests
+  (asks OpenRouter to report usage; no effect on replies). Fake run folders were moved out of `outputs/` and empty
+  folders removed. The report script was run on the fake logs, and on an extra fake run with one injected 429, to
+  check that it counts 429s (1 of ~17 gpt-4.1 calls, flagged as over 1%) and computes cost from key readings.
+- **Estimate:** graders 182 criteria × $0.005044 = **$0.92 per model**; tested model ≈ $0.01–0.09 per model
+  (pilot averages 247 input tokens per conversation; assuming 3,000 output tokens, 6,000 for DeepSeek V3.2).
+  **Total ≈ $9.50.** A single runaway would add ≈ $0.45–5.79 (runaway table above). Time: grading alone is 3.6
+  min per model at 50/min; with replies and the 5-minute wait, **≈ 10 min per model, ≈ 1.5–2 h in total**
+  (DeepSeek V3.2 may take longer).
+- **Key (free check, 20:18 UTC):** usage $6.14995285, limit $25, **limit_remaining $18.85**: covers the
+  estimate with ≈ $9 margin. (The full study, ≈ $337, will need more credit and a higher key limit.)
+
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). **Guard rate
    decided 2026-11-18: 50/min**, falling back to 30/min under the pre-set rule (grader speed entry above). Earlier: the
@@ -727,6 +753,24 @@ explanation). This is useful for showing *why* a model lost points.
 
 ## 8. Project rules
 
+**HealthBench pre-run checklist (added 2026-11-18; for the test run and every full HealthBench run):**
+- [ ] **Credits and key limit vs estimated cost:** `python3 -I scripts/key_usage.py` (free; never prints the
+  key). `limit_remaining` must cover the estimate (grader calls + tested model + runaway allowance) with margin.
+- [ ] **Fake-server dry run of the exact script** (`… fake <port> <log_dir> <move_runs_to>`, with
+  `mock_judge_server.py` on `<port>`): every tested-model request has its pin and reasoning setting and no length
+  field; graders are gpt-4.1 and gpt-4.1-mini with no cap; gpt-4.1 calls ≈ 1.2 s apart (50/min).
+- [ ] **Exact flags:** pins and reasoning per the pin table; `--sample-seed 2026`; `-r 1`; **no `-t`**; both
+  graders; `--judge-max-calls-per-minute 50 --judge-max-calls-per-minute 300 --judge-max-attempts 6`;
+  `--make-dataset`; `MEDARC_INCLUDE_USAGE=true`; `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1`.
+- [ ] **Where:** laptop plugged in and awake, one Ubuntu window, one model at a time in a detached tmux session;
+  no other run going (`tmux ls`).
+- [ ] **Key usage before** the run and **5 minutes after** (each model; the script does this).
+- [ ] **After the run, per model:** `healthbench_test_report.py` (or `grader_failures.py` directly): exit code 0;
+  tested-model request errors, empty replies, longest reply and runaways; gpt-4.1 429 count and share (30/min rule:
+  any final grader failure, or > 1 in 100 gpt-4.1 calls gets a 429); real cost; run time; peak memory.
+- [ ] **OpenRouter Activity page:** each model's calls were answered by its pinned provider, and the graders by
+  OpenAI.
+
 **Before each full run (checklist):**
 - [ ] Confirm OpenRouter **credits** and the **key limit** cover the run's estimated cost with margin (check
   the Activity page and `GET https://openrouter.ai/api/v1/key`; usage lags by a few minutes, section 9).
@@ -813,6 +857,10 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `sample_check.py <pilot results.jsonl>` | Draws the seed-2026 sample of 500 exactly as the tool does (`shuffle(seed=2026)`, first 500), checks its first 20 match the pilot's 20 in order, and compares themes and axes with the full data. Run from `medmarks/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 .venv/bin/python ../scripts/sample_check.py …` | Free |
 | `output_lengths.py <cap> <label>=<run_dir> …` | Per run: rows, largest and median output tokens (including reasoning), and how many outputs are over `<cap>`, from `results.jsonl` `token_usage`. Run with `python3 -I` | Free |
 | `pace_mem.py <medmarks_dir> <server_script> <port> <server_log> <run_log> <mem_tsv> -- <medarc-eval args…>` | Starts a fake server and a `medarc-eval` run with dummy keys, and records the run's total memory (all its processes) every 0.5 s. Used 2026-11-18 for the 50/min pacing and memory check. Run with `python3 -I` | Free (with a local fake server) |
+| `healthbench_test_2026-11-18.sh start \| all \| model <name> \| fake <port> <log_dir> <move_runs_to>` | HealthBench test run: all 10 pinned models, first 20 conversations of the seed-2026 sample, settings as decided 2026-11-18, one model at a time in tmux session `hbtest`; key usage before and 5 min after each model; memory every 2 s. `fake` = free dry run against a local fake server (3 conversations per model, dummy keys) | **Paid** (≈ $9.50), `fake` free |
+| `healthbench_test_report.py <log_dir>` | Per model: `grader_failures.py` exit code, tested-model errors, empty replies, longest reply, runaways, 429 count and share per grader, cost (key usage change; tested-model share from tokens × price), run time, peak memory | Free |
+| `key_usage.py [label] [out.jsonl]` | Reads the key's usage, limit and remaining limit (`GET /api/v1/key`); never prints the key. Run with `python3 -I` | Free |
+| `run_with_mem.py <mem_tsv> <log> <workdir> -- <command…>` | Runs a command in its own session and records its total memory (all processes) every 2 s | Free |
 | `check_sample.py <seed or none> <n> <out.json>` | Lists which conversations `-n` would pick (IDs, themes, criteria counts), using the tool's own loader | Free |
 | `regrade_failed.py list <run_dir>` | Lists the failed gpt-4.1 grader calls in a run and prints one full grader prompt | Free |
 | `regrade_failed.py verify <run_dir> <mock_url> <capture_file>` | Runs the tool's own grading code against a local fake server (start `mock_judge_server.py <port> <capture_file>` first) and checks the rebuilt prompts are byte-identical | Free |
