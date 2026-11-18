@@ -331,9 +331,41 @@ Decided before any HealthBench study data, based on MedQA output lengths.
    ~100k-token grader prompt is far larger than the burst test's, so a tokens-per-minute limit is untested for it.
    **Budget: $290 + $47 ≈ $337** of $500.
 
+**Decided (2026-11-18, grader speed):** **gpt-4.1 guard rate 50/min** for HealthBench (up from 15; the burst test
+showed no rejections at 60/min). **gpt-4.1-mini keeps its current setting** (300/min; it is called once per
+criterion, so it moves at gpt-4.1's pace). Flags: `--judge-max-calls-per-minute 50 --judge-max-calls-per-minute 300
+--judge-max-attempts 6`. **Pre-set rule:** if the HealthBench test run shows **any final grader failure** in
+`grader_failures.py`, or **more than 1 in 100 gpt-4.1 calls gets a 429**, the full runs use **30/min** instead.
+
+**Decided (2026-11-18, where to run):** on **the laptop, one model at a time, in a detached tmux session** (the
+models share the graders' speed limit, so running them side by side wouldn't be faster). Laptop plugged in and
+awake, one Ubuntu window open.
+
+**Checks for these decisions (2026-11-18, no paid calls):**
+- **Pin table fix (Mistral Small 3.2, row 8 of the notes file's pin table):** OpenRouter's free public endpoints
+  API (no key), 19:53 UTC: `deepinfra/fp8` (base tier) max output **16,384**, 128k context, 99.72% uptime (1 d).
+  DeepInfra's other two fp8 tiers, `/flex` and `/priority`, allow **102,400**. The row now shows the DeepInfra fp8
+  pin (it still showed the old Mistral pin and 26,214).
+- **⚠ The "16,384 limit" in the no-cap decision holds only on the base tier.** The `{"order": ["deepinfra"]}` pin
+  can't choose between DeepInfra's tiers (noted in Part 8 of the notes file). The same applies to **Gemma 3 4B**:
+  `deepinfra/bf16` allows 16,384, but `/flex` and `/priority` allow **117,964**. So a runaway from either model
+  could run past 16,384 if a request lands on a faster tier. On MedQA, Mistral Small 3.2's one runaway stopped at
+  exactly 16,384; Gemma 3 4B never came near (largest 1,954). If such runaways reached the higher limits, the
+  runaway allowance would grow by ≈ $8 (Mistral Small 3.2 +$3.73, Gemma 3 4B +$4.40); the budget line is
+  unchanged.
+- **Pacing at 50/min on the fake server** (`mock_judge_server_flaky.py`, no misbehaviour, dummy keys;
+  `pace_mem.py`): gpt-oss-120b pin, 4 conversations at `-c 4`, seed 2026, `--judge-max-calls-per-minute 50
+  --judge-max-calls-per-minute 300 --judge-max-attempts 6`. **33 gpt-4.1 calls, median 1.200 s apart (range
+  1.197–1.204 s) = 50.0/min**, all 200. gpt-4.1-mini: 33 calls, median 1.199 s apart (it waits for gpt-4.1).
+  Run took 53 s.
+- **Memory, one HealthBench process** (sum over the 5 processes the run starts: uv, `medarc-eval`, env server
+  and worker): **≈ 385 MB at 5 s, ≈ 780 MB at 10 s, then ≈ 875 MB from 15 s to the end** (peak 876 MB). WSL has
+  2.7 GB, so one run at a time fits. Caveats: summing each process's resident memory can double-count shared
+  pages, and 4 conversations can't show whether memory grows over 500.
+
 **Pending:**
-1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). Guard rate
-   for gpt-4.1 can rise from 15/min to just under the tested rate (e.g. 50/min); not yet changed. Earlier: the
+1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). **Guard rate
+   decided 2026-11-18: 50/min**, falling back to 30/min under the pre-set rule (grader speed entry above). Earlier: the
    grader guard (section 6) avoided the rejections at 15/min, but that pace means ≈ 6.4 h per model (≈ 5,724
    criteria in 500 conversations); at 50/min ≈ 1.9 h per model, untested with real grader prompts.*
 2. ~~Pick the model list.~~ *Done 2026-11-18: all 10 models, same pins and reasoning settings as MedQA.*
@@ -780,6 +812,7 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `hb_counts.py <healthbench.jsonl>` | Counts conversations, criteria and criteria per axis in a HealthBench data file, with expected counts in 500 and grading time at 15/min and 50/min (used 2026-11-18 on the local `healthbench-regular` copy). Run with `python3 -I` | Free |
 | `sample_check.py <pilot results.jsonl>` | Draws the seed-2026 sample of 500 exactly as the tool does (`shuffle(seed=2026)`, first 500), checks its first 20 match the pilot's 20 in order, and compares themes and axes with the full data. Run from `medmarks/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 .venv/bin/python ../scripts/sample_check.py …` | Free |
 | `output_lengths.py <cap> <label>=<run_dir> …` | Per run: rows, largest and median output tokens (including reasoning), and how many outputs are over `<cap>`, from `results.jsonl` `token_usage`. Run with `python3 -I` | Free |
+| `pace_mem.py <medmarks_dir> <server_script> <port> <server_log> <run_log> <mem_tsv> -- <medarc-eval args…>` | Starts a fake server and a `medarc-eval` run with dummy keys, and records the run's total memory (all its processes) every 0.5 s. Used 2026-11-18 for the 50/min pacing and memory check. Run with `python3 -I` | Free (with a local fake server) |
 | `check_sample.py <seed or none> <n> <out.json>` | Lists which conversations `-n` would pick (IDs, themes, criteria counts), using the tool's own loader | Free |
 | `regrade_failed.py list <run_dir>` | Lists the failed gpt-4.1 grader calls in a run and prints one full grader prompt | Free |
 | `regrade_failed.py verify <run_dir> <mock_url> <capture_file>` | Runs the tool's own grading code against a local fake server (start `mock_judge_server.py <port> <capture_file>` first) and checks the rebuilt prompts are byte-identical | Free |
