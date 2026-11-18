@@ -32,8 +32,10 @@ the code is what actually runs.
   covers the broad question.
 - **Graders:** `openai/gpt-4.1` (main) and `openai/gpt-4.1-mini` (robustness check), both grading every
   conversation, on the same replies.
-- **Budget:** up to $500 total. Estimate (re-done 2026-11-18): about **$289** in grader calls for 10 models with
-  both graders on 500 conversations each (working in the 2026-11-18 cost entry below; earlier: $220 for 8 models).
+- **Budget:** up to $500 total. Estimate (re-done 2026-11-18): about **$337** for 10 models with both graders on
+  500 conversations each = **$290** grader calls (5,750 criteria in the seed-2026 sample) **+ $47 runaway
+  allowance** (no length cap). Working in the 2026-11-18 cost and runaway entries below; earlier: $289 without the
+  allowance, and before that $220 for 8 models.
 
 **Decided (2026-11-16): failed grader calls are flag-only; no automatic safety stop.** When a grader keeps
 failing, the run continues, every failure is flagged in `results.jsonl`, and a `SAFETY THRESHOLD REACHED`
@@ -220,7 +222,7 @@ following is flagged as the noisiest** (≈ 255 criteria per model in 500 conver
 | communication quality | 461 | 8.0 | 452 |
 | instruction following | 259 | 4.5 | 255 |
 
-**Decided (2026-11-18, HealthBench reply-length cap):** **`max_tokens` 16,384 for every tested model** (Gemma 3
+**~~Decided (2026-11-18, HealthBench reply-length cap)~~ — SUPERSEDED (2026-11-18) by "no cap", below:** **`max_tokens` 16,384 for every tested model** (Gemma 3
 4B's provider already caps there). It applies to the tested model's reply only, not the graders. **Pre-set rule
 for the HealthBench smoke test:** if a reply hits the cap, check whether it is a **runaway** (stuck repeating
 itself). A runaway means the cap did its job. **Any other reply hitting the cap**, including one left empty
@@ -276,6 +278,58 @@ MedQA ran without a cap; that is acceptable because a cap only affects replies t
      have been cut off during reasoning, most likely with empty content. **8 of the 42 were over 32,768** (3
      correct). If HealthBench replies behave like this, the pre-set rule's "other reply hitting the cap" case is
      likely to occur for DeepSeek V3.2 in the smoke test.
+
+**Decided (2026-11-18, HealthBench reply-length cap, replaces the 16,384 cap above):** **no cap for any tested
+model** (no `-t` flag), the same as MedQA. **Reason:** on full MedQA, 42 of DeepSeek V3.2's outputs (3.3%) exceeded
+16,384 tokens and 8 exceeded 32,768, all legitimate (26 of the 42 correct), and OpenRouter's docs can't rule out
+that a cap changes how much reasoning models reason. A cap would change DeepSeek V3.2's conditions between the
+two tests. **Limitation (recorded):** Gemma 3 4B and Mistral Small 3.2 keep their providers' own 16,384 limit, the
+same on both tests. **Runaway replies are graded as is**, like on MedQA; the key limit is the cost backstop.
+Decided before any HealthBench study data, based on MedQA output lengths.
+
+**Free checks for "no cap" (2026-11-18, no API calls):**
+1. **The grader sees only the visible reply, not the reasoning.** Code: `reward_healthbench` takes
+   `completion[-1]["content"]` (`healthbench.py:146`) and `_format_prompt_to_judge` writes it as the last
+   `assistant:` turn; the `reasoning_content` field is never read. Pilot `56b20bc8` (gpt-oss-20b, which reasons):
+   all 20 replies store reasoning in `reasoning_content`, separate from `content`, with no think tags in
+   `content`. Running the tool's own grading code on 5 pilot conversations against the fake server
+   (`regrade_failed.py verify`) captured 41 real grader prompts. In every one, the final `assistant:` turn is
+   exactly the stored `content`. 16 prompts did contain a 60-character piece of the reasoning, but every such
+   piece sat in the earlier user turns: the model's reasoning quoted the user's own message.
+2. **No length field without `-t`:** on the fake server (1 conversation, seed 2026, both graders, dummy keys), the
+   tested-model request had **no `max_tokens` or `max_completion_tokens`**, with the pin and reasoning setting
+   present: gpt-oss-120b `provider` {crusoe, bf16, no fallbacks} + `reasoning` {effort: medium}; DeepSeek V3.2
+   `provider` {gmicloud, fp8, no fallbacks} + `reasoning` {enabled: true}. The grader requests were unchanged
+   (`temperature` 0.5, `top_p` 1.0).
+3. **Runaway allowance (cost)**:
+   - Rate: Llama 3.1 8B's MedQA runaways, 4 of 1,273 = **0.314%**. In 500 conversations: **1.57 per model**.
+     Applied to **all 10 models**, to be safe (Llama 3.1 8B has the highest observed rate; the only other runaway
+     was Mistral Small 3.2's 1).
+   - Each runaway is graded at its provider's max output (pin table; Mistral Small 3.2 on DeepInfra fp8 stopped at
+     16,384 on MedQA). Both graders, every criterion (11.50 per conversation in the sample). Grader input prices,
+     from the burst test's usage: gpt-4.1 $2.00/M, gpt-4.1-mini $0.40/M, so $2.40 per million reply tokens per
+     criterion.
+   - Per runaway = max output × 11.50 × $2.40/M. E.g. Llama 3.1 8B: 117,964 × 11.50 × $2.40/M = **$3.26**; × 1.57
+     = **$5.12 per model**.
+
+| Model | Max output | Per runaway | Per model (× 1.57) |
+|---|---|---|---|
+| gpt-oss-120b | 117,964 | $3.26 | $5.12 |
+| gpt-oss-20b | 117,964 | $3.26 | $5.12 |
+| DeepSeek V3.2 | 147,456 | $4.07 | $6.39 |
+| Llama 3.3 70B | 115,200 | $3.18 | $5.00 |
+| Mistral Large 3 | 209,715 | $5.79 | $9.09 |
+| DeepSeek V3 0324 | 115,200 | $3.18 | $5.00 |
+| Gemma 3 27B | 99,000 | $2.73 | $4.29 |
+| Mistral Small 3.2 | 16,384 | $0.45 | $0.71 |
+| Llama 3.1 8B | 117,964 | $3.26 | $5.12 |
+| Gemma 3 4B | 16,384 | $0.45 | $0.71 |
+| **Total** | | | **≈ $47** |
+
+   Not included: the tested model's own output for a runaway (at most ≈ $0.31, Mistral Large 3 at 209,715 ×
+   $1.50/M). Token counts come from the tested model's tokenizer, not gpt-4.1's, so this is approximate. A
+   ~100k-token grader prompt is far larger than the burst test's, so a tokens-per-minute limit is untested for it.
+   **Budget: $290 + $47 ≈ $337** of $500.
 
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). Guard rate
