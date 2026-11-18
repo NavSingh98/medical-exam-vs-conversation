@@ -112,6 +112,37 @@ Gemma 3 4B 52.6% (±2.7). **Two problems, not resolved yet:**
   them naming the correct letter. Score on answered questions 89.5%; ≈ 94% if the failures and format cases are
   set aside, matching Vals.
 
+**Decided (2026-11-18):**
+1. **Mistral Small 3.2: new pin DeepInfra fp8** (`{"order": ["deepinfra"], "allow_fallbacks": false,
+   "quantizations": ["fp8"]}`). Deviation: release is BF16 (same as Gemma 3 27B). Run 20 questions first; if 0
+   request errors and 0 unreadable answers, continue straight to the full 1,273; otherwise stop and report.
+2. **New rule for failed requests (all models):** a question whose request failed with a provider error (not a
+   blank answer) is re-asked with identical settings, because the model never got to answer. Disclose how many
+   were re-asked. Applied to DeepSeek V3.2's 119 failed questions with the copy-and-resume method; if some fail
+   again, wait a few minutes and re-ask, up to 3 rounds in total, then report any still failing.
+3. **Scoring:** the **primary** MedQA score stays the benchmark's own rule (format problems count as wrong): our
+   setting before seeing results, and it matches Medmarks. **Secondary robustness check:** a "letter-only" score
+   for all 10 models with one fixed rule, written down before computing (notes file, Part 8).
+
+**Decided (2026-11-18, later):**
+- **Mistral Small 3.2:** the 20-question test on DeepInfra fp8 had 0 request errors but 1 unreadable answer
+  (question 9 ended with the literal placeholder `<answer>...</answer>`). The "0 unreadable" condition was too
+  strict: it was meant to catch setup failures like the 404s, not one format slip, which is normal model behavior
+  handled by the scoring. **Go ahead with the full 1,273** (started 02:34 UTC, alongside the DeepSeek re-ask).
+- **Letter-only rule kept exactly as written.** Replies that copy the placeholder (`...`) or write the letter
+  between dots (`...C...`) stay wrong; they are recorded by model as a disclosed limitation (notes file, Part 8),
+  with a check of whether counting `...C...` as correct could change any model's rank.
+
+**Results (2026-11-18)** (notes file, Part 8): Mistral Small 3.2 on DeepInfra fp8 **76.5%** (0 request errors,
+0 blank, 60 unreadable). DeepSeek V3.2: **all 119 failed questions re-asked once and answered** (disclosed),
+score **89.9%**. Letter-only check (secondary): only DeepSeek V3.2 moves (89.9% → 95.5%, 2nd → 1st); other models
+change by 0–0.9 points. Two disclosed limitations of the letter-only rule; neither changes any rank. Cost $0.238
+(key usage $5.904632555 → $6.14256085).
+
+**MedQA primary scores, final (1,273 questions):** gpt-oss-120b 91.7%, DeepSeek V3.2 89.9%, Mistral Large 3 89.2%,
+DeepSeek V3 0324 88.7%, Llama 3.3 70B 85.3%, gpt-oss-20b 83.2%, Gemma 3 27B 77.8%, Mistral Small 3.2 76.5%,
+Llama 3.1 8B 62.2%, Gemma 3 4B 52.6%.
+
 **Pending:**
 1. Solve gpt-4.1's 20 requests/minute limit. *Grader guard built and tested on a fake server (section 6);
    it avoids the rejections at 15/min, but that pace means ≈ 5 h per model. A higher limit would cut that.*

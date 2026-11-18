@@ -684,3 +684,96 @@ V3.2's score isn't valid); borderline: Llama 3.3 70B vs gpt-oss-20b (2.1).
 | 2026-11-18 02:08:22 (6.5 min after) | $5.904632555 |
 
 Run cost: **$4.673377896**. The Mistral Small 3.2 diagnostic request (404) was not billed.
+
+---
+
+# Part 8 (2026-11-18): Mistral Small 3.2 re-pin, DeepSeek V3.2 re-asks, letter-only robustness score
+
+## Letter-only rule (written 2026-11-18 before computing any letter-only score)
+
+Secondary robustness check only; the **primary** score stays the benchmark's own grading.
+
+A reply's letter-only result is the same as its primary result, **except** for a reply that the benchmark
+could not grade:
+- **(a) No tags:** the benchmark's parser (`parser.parse_answer`) finds no `<answer>…</answer>`; or
+- **(b) Ungradable tags:** the parser finds tag text, but the benchmark's grader
+  (`multiple_choice_accuracy(..., return_details=True)`) reports `method == "none"` (matched nothing).
+
+Replies the benchmark read and graded as a different option are **real wrong answers and never change**. Failed
+requests (rows with an `error`) never change.
+
+For (a) and (b) only, find the letter the reply commits to:
+- **(b) Tags present:** the text inside the tags, after stripping leading spaces, `*` and `(`, must begin with
+  one capital letter A–D immediately followed by `.`, `)`, `:`, `*`, a space or the end of the text. That letter
+  is the answer.
+- **(a) No tags:** in the final reply (not the hidden reasoning), collect every
+  1. bold span that starts with a letter: `**A.`, `**A)`, `**(A)`, or a bold single letter `**A**`; and
+  2. explicit statement: `answer is A`, `answer: A`, `Answer — A` (case-insensitive "answer", capital A–D, the
+     letter not followed by a lowercase letter, so "answer is a patient…" doesn't count).
+  The reply commits to a letter **only if exactly one distinct letter appears among all of these across the
+  whole reply**. Zero candidates, or two or more different letters (e.g. a bolded list of options) → ambiguous
+  → stays wrong.
+
+The reply counts **correct under letter-only** only if the committed letter equals the answer key. Implemented in
+`scripts/letter_only_score.py`.
+
+## Results (2026-11-18)
+
+### Mistral Small 3.2 on DeepInfra fp8 (new pin; deviation: release is BF16)
+
+- 20-question test `796bcdb6` (02:16–02:17 UTC): 0 request errors, 1 unreadable answer (question 9 ended with the
+  literal `<answer>...</answer>`). Stopped per the condition; the user then ruled the condition too strict
+  (meant for setup failures) and approved the full run.
+- **Full run `daf1b907`** (02:34–03:18 UTC): **0 request errors, 0 blank**, **60 unreadable** by the benchmark
+  (1 without tags, 59 with ungradable tags, 33 of them the literal placeholder `...`). Score **76.5%** (±2.3).
+  Avg 238 input / 439 output tokens. Cost ≈ **$0.134** at DeepInfra's base price (0.075/0.20; the pin can't choose
+  between DeepInfra's three fp8 speed tiers, so $0.11–0.20) + $0.002 for the 20-question test. 43 min 40 s.
+
+### DeepSeek V3.2: 119 failed requests re-asked (rule decided 2026-11-18)
+
+Copy-and-resume (`scripts/reask_deepseek_v3.2_2026-11-18.sh`; copy `6dcd26fe_reask`, original `6dcd26fe`
+unchanged, checksum verified). **Round 1 (02:16–02:39 UTC): all 119 re-asked questions answered, 0 failed again**,
+so rounds 2–3 weren't needed. 111 of the 119 correct. Cost **$0.101** (37,312 input / 300,442 output tokens).
+**New primary score 89.9% (±1.7)** (was 81.1% with the failures counted wrong). **Disclosure: 119 of DeepSeek
+V3.2's 1,273 questions (9.3%) were re-asked once because the provider rejected the first request.** No other
+model had failed requests.
+
+### Primary vs letter-only, all 10 models (n = 1,273 each)
+
+| Model | Primary | ± | Letter-only | Answers changed |
+|---|---|---|---|---|
+| gpt-oss-120b | 91.7% | 1.5 | 91.9% | 3 |
+| DeepSeek V3.2 (after re-ask) | 89.9% | 1.7 | 95.5% | 72 |
+| Mistral Large 3 | 89.2% | 1.7 | 89.6% | 5 |
+| DeepSeek V3 0324 | 88.7% | 1.7 | 88.7% | 0 |
+| Llama 3.3 70B | 85.3% | 1.9 | 85.4% | 1 |
+| gpt-oss-20b | 83.2% | 2.1 | 84.1% | 11 |
+| Gemma 3 27B | 77.8% | 2.3 | 77.8% | 0 |
+| Mistral Small 3.2 (DeepInfra fp8) | 76.5% | 2.3 | 76.6% | 1 |
+| Llama 3.1 8B | 62.2% | 2.7 | 62.5% | 4 |
+| Gemma 3 4B | 52.6% | 2.7 | 52.6% | 0 |
+
+Letter-only changes only wrong → right (by construction). Only DeepSeek V3.2 moves rank: from 2nd to 1st.
+
+### Disclosed limitations of the letter-only rule (rule kept exactly as written)
+
+1. **Placeholder and dotted-letter replies stay wrong.** Replies whose tags hold just the template placeholder
+   `...`: Llama 3.1 8B 39, Mistral Small 3.2 33, all others 0. Replies writing the letter between dots
+   (`...C...`): Llama 3.1 8B 24 (14 with the correct letter), Mistral Small 3.2 1 (correct), others 0. **Counting
+   the `...C...` ones as correct would not change any rank**: Llama 3.1 8B 62.5% → 63.6% (+14), Mistral Small 3.2
+   76.6% → 76.7% (+1); neighbours are Gemma 3 4B (52.6%) and Gemma 3 27B (77.8%).
+2. **"First letter inside the tags" can pick the wrong letter** when a reply starts its tags with one option and
+   then argues for another. Found in a fairness check: Mistral Large 3 question 320 opens `C. Abdominal x-ray is a
+   reasonable initial imaging modality in some cases, but … the most appropriate next step is A. Abdominal CT
+   scan` and counts as C (the key). A heuristic scan (tag text naming a different `X. Capital…` option) flags
+   **up to 6 of the 97 changes**: Mistral Large 3 #320, #821; DeepSeek V3.2 #265, #569, #1215; Mistral Small 3.2
+   #334. Removing all 6 would change no rank (largest effect: Mistral Large 3 −0.2 points).
+
+### Key usage
+
+| When (UTC) | usage |
+|---|---|
+| 2026-11-18 02:15:27 (before) | $5.904632555 |
+| 2026-11-18 03:23:20 (5 min after the last run ended at 03:18) | $6.14256085 |
+
+Cost of today's runs: **$0.237928** (computed from tokens: $0.237).
