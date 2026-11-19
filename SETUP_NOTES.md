@@ -15,7 +15,24 @@ the code is what actually runs.
 the CoreWeave MedQA run (`37091dbd`) is kept as a record but **no longer used**. **Reason:** CoreWeave rejected
 every multi-turn HealthBench conversation in the test run (400s), and on 2026-11-19 it refused probes as
 overloaded (429, shared pool). **No change to the tool's request format**, since the other 9 models accept it.
-(Pin table not changed yet: waiting for the provider check.)
+(Pin table changed in the next decision.)
+
+**Decided (2026-11-19, before any paid call): gpt-oss-20b's new pin and MedQA re-run.**
+- **New pin: AkashML fp4**, reasoning effort medium (provider check below: 10/10 accepted, recommended). Pin table
+  row 2 (same row in the notes file's pin table, Part 3 §3):
+
+| # | Model (OpenRouter ID) | `provider` block | Reasoning setting | Price in / out ($/M) | Max output | 24 h uptime | Deviation from release |
+|---|---|---|---|---|---|---|---|
+| 2 | `openai/gpt-oss-20b` | `{"order": ["akashml"], "allow_fallbacks": false, "quantizations": ["fp4"]}` (re-pinned 2026-11-19; was CoreWeave fp4) | `{"effort": "medium"}` | 0.018 / 0.09 | 117,964 | 100% (endpoints API, 2026-11-19 00:44 UTC) | OpenRouter's "fp4" may not be the release's MXFP4 (e.g. NVFP4); not stated by the provider (accepted) |
+
+- **Backup:** if AkashML fails the 20-question test, **Parasail fp4** (`{"order": ["parasail"], …,
+  "quantizations": ["fp4"]}`), same procedure. **If both fail, stop and ask.**
+- **MedQA is re-run on the new pin** (same settings as the 2026-11-17 full run except the pin) and **the new run's
+  score is the one used, whatever it is.** **Health check, written in advance:** if the full run's primary score
+  is **more than 3 points from the CoreWeave run's 83.2%** (outside 80.2–86.2), stop and report before any
+  HealthBench work. The score still stands; this only checks for a broken copy.
+- **Note for the write-up:** gpt-oss-20b sometimes **refuses medical questions in conversations** (seen in the
+  provider check; varies from call to call). Refusals are the model's real behaviour and are **graded as is**.
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
