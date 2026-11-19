@@ -63,7 +63,41 @@ overloaded (429, shared pool). **No change to the tool's request format**, since
 - **Cost: $0.0683** for the 20-question test + full run (key usage $13.722853251 → $13.791110241 at 01:37:05 UTC,
   5 min after the end; limit remaining $11.21). Tokens × AkashML price ≈ $0.068, matching. Estimate was ≈ $0.08.
 - **This run replaces `37091dbd`** for gpt-oss-20b's MedQA score (kept as a record, no longer used). Not yet done
-  for the new run: the letter-only secondary check (fixed rule, notes file Part 8).
+  for the new run: the letter-only secondary check (fixed rule, notes file Part 8). *(Done below.)*
+- **Blank-answer rule applied (2026-11-19 01:51–01:53 UTC):** the 3 blanks (`example_id` 720, 1042, 1128) retried
+  once each, identical command and pin, by copy-and-resume (`scripts/reask_failed.py … --blank`, new option:
+  removes rows with no error and empty final content) into `eb63b5b2_blankretry`; **original `eb63b5b2`
+  untouched** (checksum verified). **All 3 answered (none still blank): 2 correct, 1 wrong.** 0 request errors.
+  **Cost $0.0005** (key usage $13.791110241 → $13.791611397 at 01:58:20 UTC, 5 min after; 5,413 output tokens;
+  estimate was ≈ $0.0002 — the retried answers were longer than average).
+- **FINAL gpt-oss-20b MedQA (run `eb63b5b2_blankretry`): primary 83.2% (1,059 / 1,273, ±2.1); letter-only
+  84.0% (10 answers changed).** CoreWeave run for comparison: 83.2% / 84.1% (11). Health check passed (0.0
+  points). Disclosure: 3 questions asked twice under the blank-answer rule. Table updated in the notes file, Part 8.
+
+**HealthBench test, gpt-oss-20b on AkashML fp4 (2026-11-19 01:58–02:08 UTC)** — the last check before the full
+HealthBench runs; setup check only, scores not used. `healthbench_test_2026-11-18.sh` row for gpt-oss-20b re-pinned
+to AkashML fp4 (the only HealthBench listing; the report script's price for it updated to 0.018 / 0.09, and it now
+also lists possible refusals separately from empty replies). Same settings as the 2026-11-18 test run (first 20
+of the seed-2026 sample, `-r 1 -c 4`, no `-t`, both graders, guard 50 / 300 / 6), run with `… model gpt-oss-20b`
+into its own log folder `logs/healthbench_test_gpt-oss-20b_2026-11-19/` (report in `report.txt`).
+- **Fake-server dry run (free, 01:54 UTC, 3 conversations):** every tested-model request carried `provider
+  {"order": ["akashml"], "allow_fallbacks": false, "quantizations": ["fp4"]}` and `reasoning {"effort":
+  "medium"}`, no length field (including the multi-turn one); graders gpt-4.1 / gpt-4.1-mini, no cap. Fake run
+  folder moved out of `outputs/`.
+- **Estimate ≈ $0.92** (182 criteria × $0.005044 + ≈ $0.003 tested model; limit $2). **Real $0.9436** (key usage
+  $13.791611397 → $14.735182977, 5 min after; limit remaining $10.26); tested model ≈ $0.003.
+
+| Run | Errors | Empty replies | Refusals | Longest reply | Runaways | gpt-4.1 429s | `grader_failures.py` | Cost | Time | Peak memory |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `b0d64a38` | **0** | **0** | 3 (conversations 3, 6, 15) | 2,686 tokens | 0 | 0 of 182 | **0** | $0.94 | 4.4 min | 881 MB |
+
+  Against the pre-set rules: **30/min rule** not triggered (0 grader failures, 0 429s from either grader);
+  **runaway rule:** 0 runaways (lowest compression 0.42); **blank-answer rule:** 0 blanks; **re-ask rule:** 0
+  failed requests. The 3 refusals are complete one-sentence refusals (read by eye; text not saved here), graded
+  as is per the 2026-11-19 decision; conversation 15 was refused on CoreWeave too, 3 and 6 in the provider check.
+  Broken-setup check: no tags or reasoning text in visible replies, none stops mid-sentence (one non-English reply
+  ends with that script's full stop). Replies: median 4,234 characters (36–7,486). **All 10 models have now passed
+  the HealthBench test on their final pins.**
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
@@ -198,7 +232,7 @@ change by 0–0.9 points. Two disclosed limitations of the letter-only rule; nei
 (key usage $5.904632555 → $6.14256085).
 
 **MedQA primary scores, final (1,273 questions):** gpt-oss-120b 91.7%, DeepSeek V3.2 89.9%, Mistral Large 3 89.2%,
-DeepSeek V3 0324 88.7%, Llama 3.3 70B 85.3%, gpt-oss-20b 83.2% (CoreWeave; superseded 2026-11-19 by the AkashML run `eb63b5b2`, 83.0%), Gemma 3 27B 77.8%, Mistral Small 3.2 76.5%,
+DeepSeek V3 0324 88.7%, Llama 3.3 70B 85.3%, gpt-oss-20b 83.2% (re-run 2026-11-19 on AkashML fp4: `eb63b5b2_blankretry`, also 83.2% after the blank-answer retry; CoreWeave `37091dbd` superseded), Gemma 3 27B 77.8%, Mistral Small 3.2 76.5%,
 Llama 3.1 8B 62.2%, Gemma 3 4B 52.6%.
 
 **Decided (2026-11-18, HealthBench model list):** **all 10 models go to HealthBench**, with the same pins and

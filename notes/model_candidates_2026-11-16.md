@@ -747,13 +747,20 @@ model had failed requests.
 | Mistral Large 3 | 89.2% | 1.7 | 89.6% | 5 |
 | DeepSeek V3 0324 | 88.7% | 1.7 | 88.7% | 0 |
 | Llama 3.3 70B | 85.3% | 1.9 | 85.4% | 1 |
-| gpt-oss-20b | 83.2% | 2.1 | 84.1% | 11 |
+| gpt-oss-20b (AkashML fp4, run `eb63b5b2_blankretry`; re-pinned 2026-11-19) | 83.2% | 2.1 | 84.0% | 10 |
 | Gemma 3 27B | 77.8% | 2.3 | 77.8% | 0 |
 | Mistral Small 3.2 (DeepInfra fp8) | 76.5% | 2.3 | 76.6% | 1 |
 | Llama 3.1 8B | 62.2% | 2.7 | 62.5% | 4 |
 | Gemma 3 4B | 52.6% | 2.7 | 52.6% | 0 |
 
 Letter-only changes only wrong → right (by construction). Only DeepSeek V3.2 moves rank: from 2nd to 1st.
+
+*gpt-oss-20b row updated 2026-11-19:* its MedQA was re-run on AkashML fp4 (CoreWeave run `37091dbd` kept as a
+record, no longer used: primary 83.2%, letter-only 84.1%, 11 changed). New run `eb63b5b2` had 3 blank answers;
+under the blank-answer rule each was retried once by copy-and-resume (`eb63b5b2_blankretry`; original untouched):
+all 3 answered, 2 correct. **Final: primary 83.2% (1,059 / 1,273, ±2.1), letter-only 84.0% (10 changed; 40 with
+no tags, 10 tags not matched).** Disclosure: 3 of gpt-oss-20b's 1,273 questions were asked twice under the
+blank-answer rule. Ranks unchanged.
 
 ### Disclosed limitations of the letter-only rule (rule kept exactly as written)
 

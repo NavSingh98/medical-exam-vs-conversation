@@ -5,7 +5,8 @@
 # Settings (decided 2026-11-18, SETUP_NOTES.md "Current status"): --sample-seed 2026 -n 20 -r 1 -c 4, no -t (no
 # length cap), graders openai/gpt-4.1 + openai/gpt-4.1-mini, guard 50/min (gpt-4.1) and 300/min (mini), 6 attempts,
 # each model's provider pin and reasoning setting from the pin table (notes/model_candidates_2026-11-16.md, Part 3 §3;
-# Mistral Small 3.2 on DeepInfra fp8, re-pinned 2026-11-18). Data loaded offline. One model at a time.
+# Mistral Small 3.2 on DeepInfra fp8, re-pinned 2026-11-18; gpt-oss-20b on AkashML fp4, re-pinned 2026-11-19 — the
+# 2026-11-18 run used CoreWeave fp4 for it). Data loaded offline. One model at a time.
 #
 #   Usage:
 #     scripts/healthbench_test_2026-11-18.sh start        # PAID: run all 10 in a detached tmux session "hbtest"
@@ -36,7 +37,7 @@ N=${N:-20}                  # conversations per model (the fake dry run uses 3)
 # name | model | --sampling-args (provider block + reasoning setting, exactly as in the pin table)
 MODELS=(
   "gpt-oss-120b|openai/gpt-oss-120b|{\"reasoning\": {\"effort\": \"medium\"}, \"provider\": {\"order\": [\"crusoe\"], \"allow_fallbacks\": false, \"quantizations\": [\"bf16\"]}}"
-  "gpt-oss-20b|openai/gpt-oss-20b|{\"reasoning\": {\"effort\": \"medium\"}, \"provider\": {\"order\": [\"coreweave\"], \"allow_fallbacks\": false, \"quantizations\": [\"fp4\"]}}"
+  "gpt-oss-20b|openai/gpt-oss-20b|{\"reasoning\": {\"effort\": \"medium\"}, \"provider\": {\"order\": [\"akashml\"], \"allow_fallbacks\": false, \"quantizations\": [\"fp4\"]}}"
   "deepseek-v3.2|deepseek/deepseek-v3.2|{\"reasoning\": {\"enabled\": true}, \"provider\": {\"order\": [\"gmicloud\"], \"allow_fallbacks\": false, \"quantizations\": [\"fp8\"]}}"
   "llama-3.3-70b|meta-llama/llama-3.3-70b-instruct|{\"provider\": {\"order\": [\"coreweave\"], \"allow_fallbacks\": false, \"quantizations\": [\"fp16\"]}}"
   "mistral-large-3|mistralai/mistral-large-2512|{\"provider\": {\"order\": [\"mistral\"], \"allow_fallbacks\": false, \"quantizations\": [\"unknown\"]}}"
