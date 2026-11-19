@@ -113,6 +113,14 @@ into its own log folder `logs/healthbench_test_gpt-oss-20b_2026-11-19/` (report 
   ends with that script's full stop). Replies: median 4,234 characters (36–7,486). **All 10 models have now passed
   the HealthBench test on their final pins.**
 
+**HealthBench credits, stage 1 (2026-11-19):** **$100 bought** (credits purchased now **$130 total**); medbench-pilot
+key limit raised from **$25 to $125**; **auto top-up off**. Key check (`key_usage.py`, 15:32:58 UTC): usage
+$14.735182977, **limit 125**, limit_remaining **$110.26**.
+- **Plan:** buy the rest in stages, after checking model 1's real cost against the estimate (**$24 to $29 per
+  model**).
+- **Rule:** **start a HealthBench model only if at least $45 is left under the key limit** (`limit_remaining` ≥ $45,
+  read with `key_usage.py` before the model).
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
