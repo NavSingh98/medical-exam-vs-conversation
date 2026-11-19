@@ -121,6 +121,51 @@ $14.735182977, **limit 125**, limit_remaining **$110.26**.
 - **Rule:** **start a HealthBench model only if at least $45 is left under the key limit** (`limit_remaining` ≥ $45,
   read with `key_usage.py` before the model).
 
+**Full HealthBench run script, prepared and dry-run (2026-11-19, no paid calls):**
+`scripts/healthbench_full_2026-11-19.sh` (logs `logs/healthbench_full_2026-11-19/`, tmux session `hbfull`).
+- **Settings:** identical to `healthbench_test_2026-11-18.sh` except **`-n 500`**: `--sample-seed 2026 -r 1 -c 4
+  --make-dataset`, final pins and reasoning settings (gpt-oss-20b on AkashML fp4), no `-t`, graders gpt-4.1 +
+  gpt-4.1-mini, guard 50 / 300 / 6, `MEDARC_INCLUDE_USAGE=true`, data offline.
+- **Modes:** `start <name>…` (PAID; the named models in that order, in tmux `hbfull`; refuses if any tmux session
+  exists); `model <name>` / `list <name>…` (PAID, foreground); `print [<name>…]` (free: the exact paid commands);
+  `fake <port> <log_dir> <move_to> [<name>…]` (free dry run).
+- **Before each model:** key reading (`key_usage.py`, logged in `key_usage.jsonl` and `status.log`); **not started
+  if `limit_remaining` < $45 or the reading fails.**
+- **After each model:** wait 5 min, key reading, then `report.txt` (`healthbench_test_report.py`),
+  `<name>.grader_failures.txt` (`grader_failures.py`) and `<name>.gate.txt` (stop rule).
+- **Stop rule (list mode), new `scripts/healthbench_full_gate.py`:** the next model is not started after a
+  **grader-side problem**: (a) any criterion a grader finally failed (no reply, unreadable, or the guard's `failed`
+  flag; `grader_failures.py`'s own rules); (b) a conversation **with a good reply** (no error, not empty) but no or
+  incomplete grading data (an error during grading, which the tool scores 0 silently); (c) gpt-4.1 429s > 1% of its
+  calls. It also stops if the tool exits non-zero or leaves no run folder. **Tested-model request errors and empty
+  replies do not stop the list** (reported in `<name>.gate.txt`; handled afterwards under the re-ask and
+  blank-answer rules); a grading gap on such a conversation counts as tested-model side. Why a separate check:
+  `grader_failures.py` reports both kinds on separate lines, but its exit code is 1 for either.
+- **Commands vs the test run:** each model's exact argument list (captured with a stand-in `uv` that only records
+  its arguments) compared one by one with the test script versions that ran (`bb29aad` for 2026-11-18; current
+  for the gpt-oss-20b re-test 2026-11-19): **the only difference is `-n 20` → `500`** for all 10; environment
+  variables and working folder identical. The fake runs' `metadata.json` vs each test run's: only `base_url`,
+  `judge_base_url` (fake server) and `num_examples` differ.
+- **Fake-server dry run (free, 15:40–15:51 UTC, 3 conversations per model, `mock_judge_server.py --no-text`):** all
+  10 exit 0, gate OK. Every tested-model request: correct model ID, `provider` {its pin, its quantization,
+  `allow_fallbacks: false`}, reasoning `{effort: medium}` (gpt-oss ×2) / `{enabled: true}` (DeepSeek V3.2) / none
+  (the other 7), `usage {include: true}`, **no length field**; 1 of 3 multi-turn per model. Graders gpt-4.1 and
+  gpt-4.1-mini, 19 calls each per model, `temperature` 0.5 / `top_p` 1.0, usage flag on, no cap; **gpt-4.1 median
+  1.200 s apart (50/min)**. Fake run folders moved out of `outputs/evals/` (checked unchanged).
+- **Stop-rule tests (free):** gate on the real 2026-11-18 CoreWeave gpt-oss-20b test run (10 tested-model errors,
+  graders clean) → **OK** (list would continue; `grader_failures.py` exit 1); 11 more cases on in-memory doctored
+  copies of the AkashML re-test (nothing written) → **13/13 pass**. In list mode: simulated `limit_remaining` 44.99
+  → not started, list stopped; exactly 45 → starts; key missing → not started; fake gpt-4.1 always 400 → list
+  stopped after model 1 (2 failed criteria); fake gpt-4.1 429 on every 10th call (all retried fine) → 9.5% →
+  list stopped.
+- **`mock_judge_server.py` gains `--no-text`** (records each message's role, key names and length only), so dry
+  runs don't save conversation text (rule 30). Fake-server logs with rubric text were deleted.
+- **Pre-run checklist (section 8):** credits/key limit ✅ ($110.26 left; model 1 ≈ $24–32 + runaway allowance);
+  fake-server dry run ✅; exact flags ✅; pins per pin table ✅; key readings before/after ✅ (in the script);
+  after-run reports ✅ (in the script); **where (laptop plugged in, awake, one window, no other run) ⬜ at start**;
+  **Activity page (pinned provider; OpenAI for the graders) ⬜ after the first paid calls**. Still open from the
+  pending list: item 6 (HealthBench mirror vs OpenAI's official data).
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
@@ -1121,6 +1166,9 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `analyze_two_judges.py <run_dir> <worker_log> [<regrade_file>]` | Per-grader failures, blank replies, per-grader scores (tool's formula and parser), agreement by axis, criteria and token averages. Run from `medmarks/environments/healthbench/` with `uv run --project ~/medbench-project/medmarks python ~/medbench-project/scripts/analyze_two_judges.py …` so it can import the tool's `healthbench` module | Free |
 
 | `grader_failures.py <run_dir>` | End-of-run report, by conversation number (1..N). Conversation problems: tested-model error, missing/empty reply, no grading data (an error during grading, which the tool scores 0 silently), incomplete grading. Per grader: criteria with no reply or an unreadable reply. Exit 1 if any. Read-only. Run like `analyze_two_judges.py` | Free |
+| `healthbench_full_2026-11-19.sh start <name>… \| model <name> \| list <name>… \| print [<name>…] \| fake <port> <log_dir> <move_to> [<name>…]` | Full HealthBench run (500 conversations; test-run settings except `-n`), one model at a time in tmux `hbfull`; $45 key check before each model; after each: 5-min wait, key reading, report, `grader_failures.py`, stop rule | **Paid** (≈ $24–32 per model); `print`, `fake` free |
+| `healthbench_full_gate.py <run_dir>` | Stop rule for the full run: exit 1 on a grader-side problem (final grader failure, grading gap on a good reply, gpt-4.1 429s > 1%), 0 otherwise; tested-model errors and empty replies reported only. Run like `grader_failures.py` | Free |
+| `mock_judge_server.py <port> <log> [--no-text]` | Fake server: records each request body (`--no-text`: messages as role, key names and length only), replies "not met" | Free |
 | `test_grader_failures.py <run_dir> <work_dir>` | Tests `grader_failures.py` on a doctored **copy** of a run's results in `<work_dir>` (checks the real file is unchanged) | Free |
 | `mock_judge_server_flaky.py <port> <log> [options]` | Fake server that can reject (429/any status, with `Retry-After`), enforce a per-minute limit, or send unreadable replies; `--help` lists options | Free |
 | `test_grader_guard.py <pilot_run_dir> <work_dir>` | Tests for the grader guard against the flaky fake server, using a saved run's replies. Run from `medmarks/environments/healthbench/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1` | Free |
@@ -1168,6 +1216,9 @@ re-grade a different grader. It picks up the guard's `failed` flags (incl. unrea
     a failed request as a row with an `error` field instead of stopping. **Always check the error count, not the
     exit code.** `scripts/full_medqa_status.sh` now prints each model's error count (and `smoke_report.py` /
     `grader_failures.py` do for their runs).
+12. **Git has no global author on this laptop; set it per commit.** Use `git -c user.name=… -c user.email=… commit`
+    with the identity earlier commits use. **Never suggest `git config --global`**: the email is personal, and a
+    GitHub noreply address is to be set up before the repo is published. (Added 2026-11-19.)
 
 ---
 
