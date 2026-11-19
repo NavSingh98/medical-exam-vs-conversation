@@ -32,10 +32,10 @@ the code is what actually runs.
   covers the broad question.
 - **Graders:** `openai/gpt-4.1` (main) and `openai/gpt-4.1-mini` (robustness check), both grading every
   conversation, on the same replies.
-- **Budget:** up to $500 total. Estimate (re-done 2026-11-18): about **$337** for 10 models with both graders on
-  500 conversations each = **$290** grader calls (5,750 criteria in the seed-2026 sample) **+ $47 runaway
-  allowance** (no length cap). Working in the 2026-11-18 cost and runaway entries below; earlier: $289 without the
-  allowance, and before that $220 for 8 models.
+- **Budget:** up to $500 total. Estimate (re-done 2026-11-18 from the test run's real cost per criterion): about
+  **$287** for 10 models with both graders on 500 conversations each = **$240** (graders + tested models; 5,750
+  criteria in the seed-2026 sample) **+ $47 runaway allowance** (no length cap). Working in the test-run results
+  entry below; earlier: $337 (pilot cost per criterion, $290 + $47), $289 without the allowance, $220 for 8 models.
 
 **Decided (2026-11-16): failed grader calls are flag-only; no automatic safety stop.** When a grader keeps
 failing, the run continues, every failure is flagged in `results.jsonl`, and a `SAFETY THRESHOLD REACHED`
@@ -363,7 +363,7 @@ awake, one Ubuntu window open.
   2.7 GB, so one run at a time fits. Caveats: summing each process's resident memory can double-count shared
   pages, and 4 conversations can't show whether memory grows over 500.
 
-**Prepared, NOT yet run (2026-11-18): HealthBench test run, all 10 models** (awaiting the go-ahead).
+**Prepared and run (2026-11-18): HealthBench test run, all 10 models** (results in the next entry).
 **For setup checks only: its scores are not used in the study.**
 - **What:** the first 20 conversations of the seed-2026 sample of 500 (these are the pilot's 20, 182 criteria),
   one model at a time, in a detached tmux session `hbtest`: `scripts/healthbench_test_2026-11-18.sh start`.
@@ -388,6 +388,70 @@ awake, one Ubuntu window open.
   (DeepSeek V3.2 may take longer).
 - **Key (free check, 20:18 UTC):** usage $6.14995285, limit $25, **limit_remaining $18.85**: covers the
   estimate with ≈ $9 margin. (The full study, ≈ $337, will need more credit and a higher key limit.)
+
+**Results (2026-11-18): HealthBench test run, all 10 models** (20:23–22:03 UTC, tmux `hbtest`; logs and full report
+in `logs/healthbench_test_2026-11-18/`, `report.txt`; **setup checks only, scores not used**). All 10 exited 0.
+Each model: 20 conversations, 182 criteria, 182 verdicts from each grader.
+
+| Model | Errors / empty | Longest reply (tokens) | Runaways | gpt-4.1 429s | `grader_failures.py` | Cost | Time | Peak memory |
+|---|---|---|---|---|---|---|---|---|
+| gpt-oss-120b | 0 / 0 | 3,459 | 0 | 0 of 182 | 0 | $1.0135 | 4.7 min | 882 MB |
+| **gpt-oss-20b** | **10 / 10** | 2,565 | 0 | 0 of 182 | **1** | $0.7132 | 8.4 min | 882 MB |
+| DeepSeek V3.2 | 0 / 0 | 16,277 | 0 | 0 of 182 | 0 | $0.7858 | 6.3 min | 881 MB |
+| Llama 3.3 70B | 0 / 0 | 613 | 0 | 0 of 182 | 0 | $0.6161 | 4.0 min | 880 MB |
+| Mistral Large 3 | 0 / 0 | 2,210 | 0 | 0 of 182 | 0 | $0.8942 | 4.3 min | 881 MB |
+| DeepSeek V3 0324 | 0 / 0 | 697 | 0 | 0 of 182 | 0 | $0.6643 | 4.1 min | 881 MB |
+| Gemma 3 27B | 0 / 0 | 1,745 | 0 | 0 of 182 | 0 | $0.8709 | 4.5 min | 880 MB |
+| Mistral Small 3.2 | 0 / 0 | 690 | 0 | 0 of 182 | 0 | $0.6208 | 5.1 min | 879 MB |
+| Llama 3.1 8B | 0 / 0 | 601 | 0 | 0 of 182 | 0 | $0.6109 | 4.0 min | 880 MB |
+| Gemma 3 4B | 0 / 0 | 1,275 | 0 | 0 of 182 | 0 | $0.7782 | 4.3 min | 880 MB |
+
+Cost = key usage change from the reading before the model to the reading 5 min after it. **Total $7.57** (key
+usage $6.14995285 → $13.717882; limit_remaining $11.28); tested models ≈ $0.09 of it. gpt-4.1-mini: 0 429s on
+every model. Time = START→END in `status.log`.
+
+Against the pre-set rules:
+- **30/min rule** (any final grader failure, or > 1% of gpt-4.1 calls get a 429): **not triggered for any model.**
+  0 failed grader calls and 0 429s from either grader on all 10 (gpt-oss-20b's `grader_failures.py` exit 1 is
+  from its conversation problems, not the graders: "gpt-4.1: 0 failed of 182"). **50/min stands.**
+- **Runaway rule** (graded as is; flagged when the text compresses to < 10%): **0 runaways on all 10.** Lowest
+  ratio 0.264 (DeepSeek V3.2's 16,277-token reply, mostly reasoning: normal, like its MedQA replies).
+- **Blank-answer rule** (an answer that comes back empty without an error: retry once, then count wrong):
+  **0 blanks on all 10.** gpt-oss-20b's 10 empty replies are request errors, not blanks, so this rule doesn't apply.
+- **Re-ask rule** (a request that failed with a provider error is re-asked with identical settings, up to 3
+  rounds): **applies to gpt-oss-20b's 10 conversations only; not re-asked yet.** The tool still graded the 10
+  empty replies (scored 0, one 0.25); `grader_failures.py` flagged the scores as not final.
+
+**gpt-oss-20b problem:** conversations 3, 4, 6, 8, 10, 13, 17, 18, 19, 20 each failed with `400 - Provider
+returned error` (CoreWeave fp4 pin). **Exactly the 10 multi-turn conversations** (an earlier assistant turn in the
+prompt); all 10 single-question conversations worked. The other 9 models, including gpt-oss-120b on Crusoe, had
+no errors on the same conversations. So re-asking with identical settings would likely fail again. Diagnosis in
+the next entry.
+
+**Full-study cost re-estimate from the real cost per criterion (2026-11-18):**
+- Grader cost per model = model's cost − its tested-model share (tokens × pinned price). Per criterion (both
+  graders): **$0.003342–$0.005507, mean $0.004129** over the 9 models without errors (all 10: $0.004107), vs
+  **$0.005044** assumed (pilot). It varies with reply length: gpt-oss-120b's long replies cost the most to grade.
+- Full study per model = its grader rate × 5,750 criteria + its tested-model cost × 25 (500 / 20 conversations).
+  gpt-oss-20b: the 9-model mean rate (its empty replies were cheap to grade) and twice its tested cost.
+
+| Model | Grader $/criterion | Full study |
+|---|---|---|
+| gpt-oss-120b | 0.005507 | $31.95 |
+| gpt-oss-20b | (0.004129) | $23.87 |
+| DeepSeek V3.2 | 0.004221 | $24.71 |
+| Llama 3.3 70B | 0.003342 | $19.42 |
+| Mistral Large 3 | 0.004736 | $28.04 |
+| DeepSeek V3 0324 | 0.003592 | $20.92 |
+| Gemma 3 27B | 0.004753 | $27.48 |
+| Mistral Small 3.2 | 0.003401 | $19.60 |
+| Llama 3.1 8B | 0.003343 | $19.28 |
+| Gemma 3 4B | 0.004266 | $24.57 |
+| **Total** | | **≈ $240** |
+
+  **+ $47 runaway allowance (unchanged; it is priced per input token, not per criterion) ≈ $287** of $500 (was
+  $337). Caveats: these 20 conversations are the pilot's (9.1 criteria each vs 11.5 in the sample of 500, so
+  longer conversations may cost more per criterion); key usage can lag; the tested-model split uses pinned prices.
 
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). **Guard rate
