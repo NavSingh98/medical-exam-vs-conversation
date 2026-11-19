@@ -8,7 +8,14 @@ the code is what actually runs.
 
 ---
 
-## Current status (2026-11-18)
+## Current status (2026-11-19)
+
+**Decided (2026-11-19): gpt-oss-20b moves off CoreWeave** to a new provider, chosen by the provider check
+(test-run diagnosis entries below). **Its MedQA is re-run on the new provider** so both tests use the same copy;
+the CoreWeave MedQA run (`37091dbd`) is kept as a record but **no longer used**. **Reason:** CoreWeave rejected
+every multi-turn HealthBench conversation in the test run (400s), and on 2026-11-19 it refused probes as
+overloaded (429, shared pool). **No change to the tool's request format**, since the other 9 models accept it.
+(Pin table not changed yet: waiting for the provider check.)
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
@@ -491,6 +498,42 @@ the next entry.
      for CoreWeave needs CoreWeave to answer (not rate-limited), ideally once with and once without the null
      fields. Note: three of the four accepting providers gave a very short visible reply (36–38 characters) and
      Bedrock a long one (2,367); this is one conversation, not a comparison.
+
+**Provider check for gpt-oss-20b (2026-11-19 00:36–00:44 UTC; no pin changed yet).**
+- **The short replies above, explained** (read by eye on screen; text not saved here): all three were **complete
+  refusals by the model**: a single apologetic sentence declining to help, with reasoning that decided medical
+  advice must be refused. Not a fragment, not a clarifying question, not a broken setup (finish
+  `stop`, nothing cut off). It is the model's behaviour and varies from call to call: in this check conversation
+  3 was answered in full by Parasail and AkashML and refused by DeepInfra, and conversation 6 was refused by Parasail and AkashML. gpt-oss-120b in the test
+  run also declined conversation 3 (a 238-character partial refusal offering to help organise the notes).
+- **What was sent:** all 10 conversations that failed in the test run (3, 4, 6, 8, 10, 13, 17, 18, 19, 20), with
+  gpt-oss-20b's exact settings (effort medium, `allow_fallbacks: false`, no cap; request rebuilt exactly as the
+  tool sends it), one call each to Parasail fp4, AkashML fp4 and DeepInfra bf16, three providers side by side
+  (`scripts/probe_provider.py`; results without text in `logs/healthbench_test_2026-11-18/probe_20b_check.jsonl`;
+  reply text kept only in a scratch folder for the by-eye check). **Estimate ≈ $0.008; real $0.00473** (key usage
+  $13.718121579 → $13.722853251, 5 min after the last call; matches OpenRouter's reported costs).
+
+| Pin | Accepted | Errors | Reply length, characters (median, min–max) | Output tokens (median) | Broken-setup signs |
+|---|---|---|---|---|---|
+| **AkashML fp4** | **10/10** | none | 3,490 (36–5,788) | 1,052 | none |
+| Parasail fp4 | 10/10 | none | 3,392 (36–6,100) | 1,124 | none |
+| DeepInfra bf16 | 7/10 | **3 × 429** (conversations 6, 8, 18: "temporarily rate-limited upstream", shared pool) | 3,356 (38–5,342) | 1,587 | none |
+| *gpt-oss-120b, Crusoe, test run (same 10)* | | | *7,048 (238–11,103)* | | |
+
+  Broken-setup check on every accepted reply: no empty reply; no `<|channel|>`-style tags or reasoning text in the
+  visible reply; every reply finished with `stop`; none stops mid-sentence (the checker flagged conversation 10
+  on two providers, but that reply is in another language and ends with that script's full stop and an emoji).
+  The 36–38-character replies are the refusals described above. gpt-oss-20b's replies are about half as long as
+  gpt-oss-120b's on all three providers; that is the model, not the provider.
+- **Uptime (free endpoints API, 00:44 UTC), last 1 day:** AkashML 100%, Parasail 99.78%, DeepInfra 99.02%,
+  CoreWeave 100%. These don't count shared-pool 429s (CoreWeave showed 100% while refusing our probes).
+- **Recommendation: AkashML fp4** (`{"order": ["akashml"], "allow_fallbacks": false, "quantizations": ["fp4"]}`,
+  0.018 / 0.09, max output 117,964). Reasons: 10/10 accepted with no errors; fp4, the same precision as the
+  CoreWeave pin and the release's own 4-bit format; 100% uptime over the last day; the cheapest of the three.
+  **Parasail fp4 is a close second** (also 10/10; 99.78%). **Not DeepInfra bf16:** 3 of 10 rate-limited here, and
+  20 of 20 rate-limited on 2026-11-16 (notes file, Part 5). Caveat: 10 calls, one at a time, can't show how a
+  provider holds up at `-c 4` over 1,273 MedQA questions and 500 conversations, so the MedQA re-run should start
+  with 20 questions and stop on any request error.
 
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). **Guard rate

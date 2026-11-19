@@ -1,7 +1,7 @@
 """Send ONE HealthBench conversation from a finished run to OpenRouter, pinned to one provider (PAID: one call).
 
 Usage: python3 -I probe_provider.py <run_dir> <conversation_number> <model> <provider_slug> <quantization> \
-           <reasoning_json|-> <out.jsonl> [--dry]
+           <reasoning_json|-> <out.jsonl> [--dry] [--text-out <path.jsonl>]
 Rebuilds the request exactly as the tool (verifiers' chat client) sends it: the conversation's prompt messages
 (empty system message; earlier assistant turns carry "tool_calls": null and "reasoning_content": null), "n": 1,
 "usage": {"include": true}, the reasoning setting, and provider {"order": [slug], "allow_fallbacks": false,
@@ -9,7 +9,8 @@ Rebuilds the request exactly as the tool (verifiers' chat client) sends it: the 
 Prints and appends one JSON line with NO conversation or reply text: HTTP status; on error the full error object
 (message, code, metadata.raw, provider_name, provider_error_code if any); on success the answering provider,
 finish reason, reply and reasoning lengths (characters), tokens and reported cost. --dry prints the request shape
-(roles, keys, lengths) without sending.
+(roles, keys, lengths) without sending. --text-out appends the reply and reasoning TEXT to a separate file, for
+checking replies by eye; point it at a scratch folder, never at the notes or a committed file.
 """
 import datetime
 import json
@@ -20,6 +21,7 @@ import urllib.request
 
 run_dir, conv, model, slug, quant, reasoning, out = sys.argv[1:8]
 dry = "--dry" in sys.argv
+text_out = sys.argv[sys.argv.index("--text-out") + 1] if "--text-out" in sys.argv else None
 row = next(json.loads(l) for l in open(f"{run_dir}/results.jsonl") if json.loads(l)["example_id"] == int(conv) - 1)
 
 
@@ -62,6 +64,10 @@ if data.get("choices"):
     res.update({"provider": data.get("provider"), "finish_reason": data["choices"][0].get("finish_reason"),
                 "reply_chars": len(msg.get("content") or ""), "reasoning_chars": len(msg.get("reasoning") or ""),
                 "usage": data.get("usage")})
+    if text_out:
+        with open(text_out, "a") as f:
+            f.write(json.dumps({"conversation": int(conv), "pin": res["pin"], "content": msg.get("content"),
+                                "reasoning": msg.get("reasoning")}) + "\n")
 line = json.dumps(res)
 print(line)
 with open(out, "a") as f:
