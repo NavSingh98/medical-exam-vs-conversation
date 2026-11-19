@@ -49,7 +49,21 @@ overloaded (429, shared pool). **No change to the tool's request format**, since
   same outcome. Average 284 in / 509 out tokens (max 3,081); 37 s. Stop rule (request error or blank) not
   triggered, so the Parasail backup is not needed.
 - **Full 1,273 started 00:51:15 UTC** in tmux session `medqa20b` (`… start akashml`). Expected ≈ 40 min (CoreWeave
-  run 40 min; this test's pace ≈ 39 min), i.e. ≈ 01:30 UTC. Results, the health check (83.2 ± 3) and cost to follow.
+  run 40 min; this test's pace ≈ 39 min), i.e. ≈ 01:30 UTC.
+- **Full run `eb63b5b2` (00:51:15–01:31:59 UTC, 40.4 min; exit 0): primary score 83.0% (1,057 / 1,273).**
+  **Health check passed:** 0.2 points from the CoreWeave run's 83.2% (limit ±3), so not a broken copy.
+  **0 request errors.** **3 blank answers** (questions 721, 1043, 1129 counting from 1; `example_id` 720, 1042,
+  1128): final content empty, no error, 243–3,676 output tokens, so not cut off by any limit we set; one's
+  reasoning ends having chosen an answer (like known case `2be78da2` Q35), two end mid-thought (the run doesn't
+  save the finish reason). All three were correct in the CoreWeave run, which had 0 blanks. **Blank-answer rule:
+  retry each once, then count still-blank as wrong — not done yet (paid; awaiting go-ahead).** Until then they
+  count as wrong; if all three came back correct the score would be 83.3%, so the health check holds either way.
+  40 unreadable answers (format problems, wrong under the primary rule; CoreWeave run: see notes file Part 8).
+  Average 301 in / 537 out tokens per question (max 6,159); 7.6 s per question at `-c 4`.
+- **Cost: $0.0683** for the 20-question test + full run (key usage $13.722853251 → $13.791110241 at 01:37:05 UTC,
+  5 min after the end; limit remaining $11.21). Tokens × AkashML price ≈ $0.068, matching. Estimate was ≈ $0.08.
+- **This run replaces `37091dbd`** for gpt-oss-20b's MedQA score (kept as a record, no longer used). Not yet done
+  for the new run: the letter-only secondary check (fixed rule, notes file Part 8).
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
@@ -184,7 +198,7 @@ change by 0–0.9 points. Two disclosed limitations of the letter-only rule; nei
 (key usage $5.904632555 → $6.14256085).
 
 **MedQA primary scores, final (1,273 questions):** gpt-oss-120b 91.7%, DeepSeek V3.2 89.9%, Mistral Large 3 89.2%,
-DeepSeek V3 0324 88.7%, Llama 3.3 70B 85.3%, gpt-oss-20b 83.2%, Gemma 3 27B 77.8%, Mistral Small 3.2 76.5%,
+DeepSeek V3 0324 88.7%, Llama 3.3 70B 85.3%, gpt-oss-20b 83.2% (CoreWeave; superseded 2026-11-19 by the AkashML run `eb63b5b2`, 83.0%), Gemma 3 27B 77.8%, Mistral Small 3.2 76.5%,
 Llama 3.1 8B 62.2%, Gemma 3 4B 52.6%.
 
 **Decided (2026-11-18, HealthBench model list):** **all 10 models go to HealthBench**, with the same pins and
