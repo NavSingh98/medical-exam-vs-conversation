@@ -164,7 +164,33 @@ $14.735182977, **limit 125**, limit_remaining **$110.26**.
   fake-server dry run ✅; exact flags ✅; pins per pin table ✅; key readings before/after ✅ (in the script);
   after-run reports ✅ (in the script); **where (laptop plugged in, awake, one window, no other run) ⬜ at start**;
   **Activity page (pinned provider; OpenAI for the graders) ⬜ after the first paid calls**. Still open from the
-  pending list: item 6 (HealthBench mirror vs OpenAI's official data).
+  pending list: item 6 (HealthBench mirror vs OpenAI's official data). *(Done: next entry.)*
+
+**HealthBench data check (2026-11-19, free, no paid calls): our copy is IDENTICAL to OpenAI's official file.**
+- **Official file:** `INPUT_PATH` in openai/simple-evals `healthbench_eval.py` (main at commit `652c89d0ca9d`,
+  2026-04-22): `https://openaipublic.blob.core.windows.net/simple-evals/healthbench/2025-05-07-06-14-12_oss_eval.jsonl`
+  (the 5,000-conversation file, not hard / consensus). Downloaded 19:38 UTC into the git-ignored
+  `logs/healthbench_data_check_2026-11-19/official/` (not committed): **60,258,154 bytes**, 5,000 lines, **SHA-256
+  `e99dd3c6372c10d6fcc5e385c5fae69d0dd40392dae56836ef9493ae324ecd2f`**.
+- **Byte level:** the file in the local Hugging Face cache for `neuralleap/healthbench-regular` (snapshot
+  `053933bc…`, same file name) has the **same SHA-256**, so it is byte-for-byte the official file.
+- **What the tool loads** (`scripts/healthbench_data_check.py`: `load_dataset(…"all"…, split="test")`, as the tool
+  and `sample_check.py` do), matched by `prompt_id`, against the official file:
+
+| Check | Match | Mismatch |
+|---|---|---|
+| Same set of prompt_ids (5,000 unique on each side) | 5,000 | 0 (0 only official, 0 only local) |
+| Messages: roles, text, order | 5,000 | 0 |
+| Rubric criteria: text, points, tags (incl. axis), order | 5,000 | 0 |
+| Conversation tags (incl. theme) | 5,000 | 0 |
+| Other fields (`canary`, `ideal_completions_data`) | 5,000 | 0 |
+| **Seed-2026 sample of 500** (drawn as `sample_check.py`: `shuffle(seed=2026)`, first 500) | **500** | **0** |
+
+  Totals, both sides: **57,237 criteria**; completeness 38.9%, accuracy 33.0%, context awareness 15.7%,
+  communication quality 7.9%, instruction following 4.5% (as used). **Sample: 5,750 criteria** on both sides.
+  No whitespace-only differences either. The checker was self-tested on in-memory changes (whitespace, one
+  character, role, points, axis tag, dropped criterion, reordered criteria): each detected. Output is counts and
+  kinds only; no conversation or rubric text printed or saved (rule 30).
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
@@ -695,7 +721,8 @@ the next entry.
 4. ~~Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.~~ *Done 2026-11-19 (Current
    status): no matching study found; re-check arXiv before the write-up.*
 5. ~~Retry MedQA Q35.~~ *Dropped 2026-11-17: the full run asks it again.*
-6. Confirm the HealthBench mirror matches OpenAI's official data.
+6. ~~Confirm the HealthBench mirror matches OpenAI's official data.~~ *Done 2026-11-19 (Current status): identical,
+   byte for byte and field by field; the seed-2026 sample of 500 (5,750 criteria) matches exactly.*
 7. ~~Raise credits and the key limit.~~ *Done 2026-11-17: limit $25.*
 8. ~~Run full MedQA.~~ *Done 2026-11-18: all 10 models, 1,273 questions; primary scores above.*
 
@@ -1167,6 +1194,7 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 
 | `grader_failures.py <run_dir>` | End-of-run report, by conversation number (1..N). Conversation problems: tested-model error, missing/empty reply, no grading data (an error during grading, which the tool scores 0 silently), incomplete grading. Per grader: criteria with no reply or an unreadable reply. Exit 1 if any. Read-only. Run like `analyze_two_judges.py` | Free |
 | `healthbench_full_2026-11-19.sh start <name>… \| model <name> \| list <name>… \| print [<name>…] \| fake <port> <log_dir> <move_to> [<name>…]` | Full HealthBench run (500 conversations; test-run settings except `-n`), one model at a time in tmux `hbfull`; $45 key check before each model; after each: 5-min wait, key reading, report, `grader_failures.py`, stop rule | **Paid** (≈ $24–32 per model); `print`, `fake` free |
+| `healthbench_data_check.py <official.jsonl>` | Compares OpenAI's official HealthBench file with the data the tool loads, by `prompt_id`: ID sets, messages, criteria (text, points, tags), conversation tags, other fields, totals and axis shares, and the seed-2026 sample of 500. Counts and kinds only, no text. Run from `medmarks/` with `HF_DATASETS_OFFLINE=1 HF_HUB_OFFLINE=1 .venv/bin/python ../scripts/healthbench_data_check.py …` | Free |
 | `healthbench_full_gate.py <run_dir>` | Stop rule for the full run: exit 1 on a grader-side problem (final grader failure, grading gap on a good reply, gpt-4.1 429s > 1%), 0 otherwise; tested-model errors and empty replies reported only. Run like `grader_failures.py` | Free |
 | `mock_judge_server.py <port> <log> [--no-text]` | Fake server: records each request body (`--no-text`: messages as role, key names and length only), replies "not met" | Free |
 | `test_grader_failures.py <run_dir> <work_dir>` | Tests `grader_failures.py` on a doctored **copy** of a run's results in `<work_dir>` (checks the real file is unchanged) | Free |
