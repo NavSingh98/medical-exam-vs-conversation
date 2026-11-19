@@ -192,6 +192,32 @@ $14.735182977, **limit 125**, limit_remaining **$110.26**.
   character, role, points, axis tag, dropped criterion, reordered criteria): each detected. Output is counts and
   kinds only; no conversation or rubric text printed or saved (rule 30).
 
+**Full HealthBench, model 1: Llama 3.3 70B (2026-11-19, PAID, approved; run `1f4bbdf7`).** Started alone with
+`scripts/healthbench_full_2026-11-19.sh start llama-3.3-70b` (tmux `hbfull`; no other tmux session before). Logs
+`logs/healthbench_full_2026-11-19/` (`status.log`, `report.txt`, `llama-3.3-70b.gate.txt`,
+`llama-3.3-70b.grader_failures.txt`). Run folder
+`medmarks/environments/healthbench/outputs/evals/healthbench--meta-llama--llama-3.3-70b-instruct/1f4bbdf7/`.
+- **Estimate before starting:** its test-run cost per criterion $0.6161 ÷ 182 = $0.003385 × 5,750 = **$19.47**
+  (+ up to $5.00 if a runaway occurred). Time ≈ 126 min at the test run's pace (≥ 115 min at 50/min).
+- **Key before:** usage $14.735182977, limit_remaining **$110.26** (19:43:07 UTC; $45 rule passed).
+
+| Exit | Request errors | Empty replies | Possible refusals | Longest reply | Runaways | gpt-4.1 429s | Gate | `grader_failures.py` | Cost | Time | Peak memory |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | **0** | **0** | 18 (not yet checked by eye) | 1,119 tokens (conv. 459) | **0** (lowest 0.32) | **0 of 5,750** | **OK** | **exit 0: 0 failed of 5,750 per grader; scores final** | **$20.17** | 115.6 min | 949 MB |
+
+- **Cost: $20.1722** (key usage $14.735182977 → $34.907401437, read 21:43:44 UTC, 5 min after the end; limit
+  remaining **$90.09**) vs estimate $19.47: **+$0.70 (+3.6%)**. Tested model ≈ $0.20 (90,256 in / 194,945 out
+  tokens at the pinned price), graders ≈ $19.97 = $0.003473 per criterion (test run: $0.003342).
+- **Time:** START 19:43:07 → END 21:38:43 UTC = **115.6 min** (tool 115.2 min; about the 50/min floor; faster than the
+  126 min estimate); with the 5-min wait and reports, list done 21:43:57.
+- **Rules:** re-ask rule 0 (no request errors); blank-answer rule 0 (no empty replies); runaway rule 0; 30/min rule
+  not triggered (0 grader failures, 0 429s from either grader). **Scores are final for this model.**
+- **Possible refusals:** 18 conversations (3, 18, 51, 114, 122, 143, 214, 266, 312, 328, 339, 363, 405, 408, 447,
+  468, 486, 488) flagged by the report's simple rule (visible reply under 400 characters containing "sorry",
+  "can't", "cannot", "unable to" or "won't be able"). Not read yet; they may be refusals or short clarifying
+  answers. Graded as is either way.
+- **Activity page check** (CoreWeave for Llama 3.3 70B, OpenAI for the graders): ⬜ for the user.
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
