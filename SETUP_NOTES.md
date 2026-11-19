@@ -453,6 +453,45 @@ the next entry.
   $337). Caveats: these 20 conversations are the pilot's (9.1 criteria each vs 11.5 in the sample of 500, so
   longer conversations may cost more per criterion); key usage can lag; the tested-model split uses pinned prices.
 
+**Diagnosis (2026-11-19 00:21–00:29 UTC): gpt-oss-20b's 400 errors** (no pin or decision changed).
+1. **Free: every OpenRouter provider for `openai/gpt-oss-20b`** (public endpoints API, 00:21 UTC; uptime = last
+   30 min; price $ per M tokens in / out; all list reasoning support). **Crusoe does not serve gpt-oss-20b.**
+
+| Endpoint | Quantization | Max output | Price | Uptime |
+|---|---|---|---|---|
+| akashml/fp4 | fp4 | 117,964 | 0.018 / 0.090 | 100% |
+| amazon-bedrock (+ /eu-west-1) | unknown | 117,964 | 0.070 / 0.150 | 100% |
+| **coreweave/fp4 (current pin)** | fp4 | 117,964 | 0.030 / 0.130 | 100% |
+| darkbloom/fp8 | fp8 | 117,964 | 0.018 / 0.090 | 100% |
+| deepinfra/bf16 | bf16 | 117,964 | 0.030 / 0.140 | 100% |
+| deepinfra/bf16/flex | bf16 | 117,964 | 0.024 / 0.112 | 100% |
+| dekallm/bf16 | bf16 | 117,964 | 0.029 / 0.140 | 81.25% (status −2) |
+| groq | unknown | 65,536 | 0.075 / 0.300 | 100% |
+| parasail/fp4 | fp4 | 117,964 | 0.030 / 0.150 | 100% |
+| primeintellect/fp4 | fp4 | 32,768 | 0.175 / 0.262 | 100% |
+| siliconflow/fp8 | fp8 | 8,192 | 0.040 / 0.180 | 100% |
+
+2. **Paid probes** (`scripts/probe_provider.py`): test-run conversation 3 (a multi-turn conversation that failed),
+   rebuilt exactly as the tool sends it (checked identical to the tool's request captured in the fake dry run:
+   empty system message; the earlier assistant turn carries `"tool_calls": null, "reasoning_content": null`),
+   reasoning effort medium, `allow_fallbacks: false`, no cap, one call per pin. Estimate before sending ≈ $0.003
+   (worst case ≈ $0.09). **Real cost $0.00024** (key usage $13.717882017 → $13.718121579, 5 min after the last
+   call; matches the sum of the costs OpenRouter reported). Results in `logs/healthbench_test_2026-11-18/probe_20b.jsonl`.
+   - **CoreWeave fp4 (exact test-run settings): not reproduced. Both tries (00:22, 00:24 UTC) got HTTP 429**,
+     `provider_error_code: rate_limit_exceeded`, `limit_source: upstream_provider_shared_pool`, raw: "openai/
+     gpt-oss-20b is temporarily rate-limited upstream. Please retry shortly…". (In the test run every failure was
+     a 400; there were no 429s from the tested model.)
+   - **Other providers:** **Parasail fp4: accepted** (finish `stop`); **AkashML fp4: accepted**; **DeepInfra bf16:
+     accepted**; **Amazon Bedrock (quantization unknown): accepted**; **Groq (unknown): HTTP 400**, raw:
+     `'messages.2' : for 'role:assistant' the following must be satisfied[('messages.2.tool_calls' : Value is
+     not nullable)]`.
+   - **Likely cause (not confirmed for CoreWeave):** the tool sends `"tool_calls": null` on earlier assistant
+     turns. Some providers reject a null there (Groq says so explicitly); that would explain why only the
+     multi-turn conversations failed on CoreWeave (single-question ones have no assistant turn). Confirming it
+     for CoreWeave needs CoreWeave to answer (not rate-limited), ideally once with and once without the null
+     fields. Note: three of the four accepting providers gave a very short visible reply (36–38 characters) and
+     Bedrock a long one (2,367); this is one conversation, not a comparison.
+
 **Pending:**
 1. ~~Solve gpt-4.1's 20 requests/minute limit.~~ *2026-11-18: gone at 60/min (burst test above). **Guard rate
    decided 2026-11-18: 50/min**, falling back to 30/min under the pre-set rule (grader speed entry above). Earlier: the
@@ -924,6 +963,7 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `healthbench_test_2026-11-18.sh start \| all \| model <name> \| fake <port> <log_dir> <move_runs_to>` | HealthBench test run: all 10 pinned models, first 20 conversations of the seed-2026 sample, settings as decided 2026-11-18, one model at a time in tmux session `hbtest`; key usage before and 5 min after each model; memory every 2 s. `fake` = free dry run against a local fake server (3 conversations per model, dummy keys) | **Paid** (≈ $9.50), `fake` free |
 | `healthbench_test_report.py <log_dir>` | Per model: `grader_failures.py` exit code, tested-model errors, empty replies, longest reply, runaways, 429 count and share per grader, cost (key usage change; tested-model share from tokens × price), run time, peak memory | Free |
 | `key_usage.py [label] [out.jsonl]` | Reads the key's usage, limit and remaining limit (`GET /api/v1/key`); never prints the key. Run with `python3 -I` | Free |
+| `probe_provider.py <run_dir> <conv> <model> <provider> <quant> <reasoning_json\|-> <out.jsonl> [--dry]` | Sends one conversation from a finished run to OpenRouter pinned to one provider, rebuilt exactly as the tool sends it; records the error (incl. `metadata.raw`) or the answering provider and lengths, never the text. `--dry` shows the request shape only | **Paid** (one call) |
 | `run_with_mem.py <mem_tsv> <log> <workdir> -- <command…>` | Runs a command in its own session and records its total memory (all processes) every 2 s | Free |
 | `check_sample.py <seed or none> <n> <out.json>` | Lists which conversations `-n` would pick (IDs, themes, criteria counts), using the tool's own loader | Free |
 | `regrade_failed.py list <run_dir>` | Lists the failed gpt-4.1 grader calls in a run and prints one full grader prompt | Free |
