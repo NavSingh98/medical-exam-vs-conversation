@@ -10,6 +10,20 @@ the code is what actually runs.
 
 ## Current status (2026-11-19)
 
+**Done (2026-11-19): novelty check** (done in chat; details in the project doc `claude/novelty-check-2026-11-18.md`,
+which is not in this repository). **No published study found that correlates MedQA with HealthBench per axis
+across models under one controlled setup.** Closest:
+- **Vishwanath et al., Nature Medicine 2026** (arXiv 2512.01191): 5 systems, no correlation, single-turn only,
+  one grader.
+- **Medmarks:** no correlation statistic, no axis breakdown.
+- **BioNLP 2025 meta-analysis:** pools results across separate studies.
+- **MEDIC:** matched USMLE scores, but different tasks.
+
+**Limitation to cite in the write-up:** DeLucia et al. 2026 (arXiv 2604.16383): LLM judges are near chance at
+detecting incomplete medical responses (relevant to the completeness axis, the pre-registered test's other side).
+
+**Decided (2026-11-19): proceed with the full HealthBench runs unchanged.** **Re-check arXiv before the write-up.**
+
 **Decided (2026-11-19): gpt-oss-20b moves off CoreWeave** to a new provider, chosen by the provider check
 (test-run diagnosis entries below). **Its MedQA is re-run on the new provider** so both tests use the same copy;
 the CoreWeave MedQA run (`37091dbd`) is kept as a record but **no longer used**. **Reason:** CoreWeave rejected
@@ -625,7 +639,8 @@ the next entry.
 2. ~~Pick the model list.~~ *Done 2026-11-18: all 10 models, same pins and reasoning settings as MedQA.*
 3. ~~Set the HealthBench full-study sample.~~ *Done 2026-11-18: seed 2026, simple random 500, no
    stratification, same 500 for all 10 models; final.*
-4. Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.
+4. ~~Novelty check: Medmarks appendices, medmarks.ai leaderboard, full MedPsy paper.~~ *Done 2026-11-19 (Current
+   status): no matching study found; re-check arXiv before the write-up.*
 5. ~~Retry MedQA Q35.~~ *Dropped 2026-11-17: the full run asks it again.*
 6. Confirm the HealthBench mirror matches OpenAI's official data.
 7. ~~Raise credits and the key limit.~~ *Done 2026-11-17: limit $25.*
