@@ -216,7 +216,39 @@ $14.735182977, **limit 125**, limit_remaining **$110.26**.
   468, 486, 488) flagged by the report's simple rule (visible reply under 400 characters containing "sorry",
   "can't", "cannot", "unable to" or "won't be able"). Not read yet; they may be refusals or short clarifying
   answers. Graded as is either way.
-- **Activity page check** (CoreWeave for Llama 3.3 70B, OpenAI for the graders): ⬜ for the user.
+- **Activity page check: done (user, 2026-11-19):** Llama 3.3 70B rows answered by **CoreWeave**, grader rows by
+  **OpenAI**. **Model 1 is final.** The 18 possible refusals are left for the analysis step, where refusals are
+  reviewed for all models together.
+
+**HealthBench credits, stage 2 (2026-11-19):** **$200 more bought** (credits purchased now **$330 total**); key limit
+raised from **$125 to $325**; **auto top-up off**. Key check (22:17:33 UTC): usage $34.938056487, **limit 325**,
+limit_remaining **$290.06**. (Usage was $0.03 higher than the reading 5 min after model 1, so billing was still
+catching up; model 1's real cost ≈ $20.20.)
+
+**Full HealthBench, models 2–10 started as one list (2026-11-19 22:17:47 UTC, PAID, approved)** in tmux `hbfull`:
+`scripts/healthbench_full_2026-11-19.sh start deepseek-v3-0324 mistral-small-3.2 gemma-3-27b mistral-large-3
+llama-3.1-8b gemma-3-4b gpt-oss-20b gpt-oss-120b deepseek-v3.2`. The $45 rule and the stop rule apply before each
+model. First check: deepseek-v3-0324, limit_remaining $290.06, started 22:17:48.
+- **Estimates** (each model's test-run cost ÷ 182 criteria × 5,750; runaway allowance not included):
+
+| # | Model | Test cost | Per criterion | Estimate |
+|---|---|---|---|---|
+| 2 | deepseek-v3-0324 | $0.6643 | $0.003650 | $20.99 |
+| 3 | mistral-small-3.2 | $0.6208 | $0.003411 | $19.61 |
+| 4 | gemma-3-27b | $0.8709 | $0.004785 | $27.51 |
+| 5 | mistral-large-3 | $0.8942 | $0.004913 | $28.25 |
+| 6 | llama-3.1-8b | $0.6109 | $0.003356 | $19.30 |
+| 7 | gemma-3-4b | $0.7782 | $0.004276 | $24.59 |
+| 8 | gpt-oss-20b | $0.9436 (AkashML re-test) | $0.005184 | $29.81 |
+| 9 | gpt-oss-120b | $1.0135 | $0.005569 | $32.02 |
+| 10 | deepseek-v3.2 | $0.7858 | $0.004318 | $24.83 |
+| | **Total** | | | **$226.91** |
+
+  Leaves ≈ $63 at the end (≈ $88 before the last model), so the $45 rule should not stop the list unless costs run
+  well over (model 1 was +3.6%).
+- **Expected time:** ≥ ≈ 121 min per model (115 min of grading at 50/min + 5-min wait + reports); scaling each
+  model's test-run time by model 1's gives ≈ 21 h in total. **Expected finish ≈ 2026-11-20 16:30–19:30 UTC**
+  (DeepSeek V3.2, last, probably the slowest at ≈ 3 h). Laptop must stay plugged in and awake.
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
