@@ -34,6 +34,23 @@ overloaded (429, shared pool). **No change to the tool's request format**, since
 - **Note for the write-up:** gpt-oss-20b sometimes **refuses medical questions in conversations** (seen in the
   provider check; varies from call to call). Refusals are the model's real behaviour and are **graded as is**.
 
+**gpt-oss-20b MedQA re-run on AkashML fp4 (2026-11-19)** (`scripts/gpt_oss_20b_repin_2026-11-19.sh`; logs
+`logs/medqa_gpt-oss-20b_2026-11-19/`).
+- **Fake-server dry run (free, 00:47 UTC):** 3 questions against `mock_judge_server.py`; every request carried
+  `provider {"order": ["akashml"], "allow_fallbacks": false, "quantizations": ["fp4"]}`, `reasoning {"effort":
+  "medium"}`, no length field. The run's saved settings differ from the CoreWeave run `37091dbd` only in the
+  pin (plus base URL, question count and results). Fake run folder moved out of `outputs/`.
+- **Estimate (AkashML 0.018 / 0.09, CoreWeave run's 296 in / 645 out tokens per question):** 20 questions
+  ≈ $0.0013, full 1,273 ≈ $0.081; total ≈ $0.08. Key usage before: **$13.722853251** (00:49:40 UTC; limit
+  remaining $11.28).
+- **20-question test (run `85b0e77d`, 00:49:49–00:50:36 UTC): clean.** 0 request errors, **0 blank answers**,
+  2 unreadable (questions 6 and 20: answered without the `<answer>` tags, so wrong under the primary rule; both
+  also wrong in the CoreWeave run). 16/20; the CoreWeave run had 14/20 on the same questions, 18 of 20 with the
+  same outcome. Average 284 in / 509 out tokens (max 3,081); 37 s. Stop rule (request error or blank) not
+  triggered, so the Parasail backup is not needed.
+- **Full 1,273 started 00:51:15 UTC** in tmux session `medqa20b` (`… start akashml`). Expected ≈ 40 min (CoreWeave
+  run 40 min; this test's pace ≈ 39 min), i.e. ≈ 01:30 UTC. Results, the health check (83.2 ± 3) and cost to follow.
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
@@ -1023,6 +1040,7 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `healthbench_test_2026-11-18.sh start \| all \| model <name> \| fake <port> <log_dir> <move_runs_to>` | HealthBench test run: all 10 pinned models, first 20 conversations of the seed-2026 sample, settings as decided 2026-11-18, one model at a time in tmux session `hbtest`; key usage before and 5 min after each model; memory every 2 s. `fake` = free dry run against a local fake server (3 conversations per model, dummy keys) | **Paid** (≈ $9.50), `fake` free |
 | `healthbench_test_report.py <log_dir>` | Per model: `grader_failures.py` exit code, tested-model errors, empty replies, longest reply, runaways, 429 count and share per grader, cost (key usage change; tested-model share from tokens × price), run time, peak memory | Free |
 | `key_usage.py [label] [out.jsonl]` | Reads the key's usage, limit and remaining limit (`GET /api/v1/key`); never prints the key. Run with `python3 -I` | Free |
+| `gpt_oss_20b_repin_2026-11-19.sh run <akashml\|parasail> <N> <log> [--dry-run]` / `start <akashml\|parasail>` | MedQA for gpt-oss-20b on the new pin (same settings as the 2026-11-17 full run except the pin); `start` runs the full 1,273 in tmux session `medqa20b`. `BASE_URL` can point at the fake server | **Paid** (free with a fake `BASE_URL`) |
 | `probe_provider.py <run_dir> <conv> <model> <provider> <quant> <reasoning_json\|-> <out.jsonl> [--dry]` | Sends one conversation from a finished run to OpenRouter pinned to one provider, rebuilt exactly as the tool sends it; records the error (incl. `metadata.raw`) or the answering provider and lengths, never the text. `--dry` shows the request shape only | **Paid** (one call) |
 | `run_with_mem.py <mem_tsv> <log> <workdir> -- <command…>` | Runs a command in its own session and records its total memory (all processes) every 2 s | Free |
 | `check_sample.py <seed or none> <n> <out.json>` | Lists which conversations `-n` would pick (IDs, themes, criteria counts), using the tool's own loader | Free |
