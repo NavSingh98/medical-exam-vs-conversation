@@ -484,6 +484,22 @@ with the regularized incomplete beta function and tested against table values). 
   when re-run with the same seed; the reader passes a clean made-up run, keeps the two graders apart, and refuses runs
   with a reward that doesn't match the verdicts, a request error, a grader failure or 499 rows.
 
+**Analysis script updated for the amendment (2026-11-20, free; still NOT run on real data).** A version with a
+correlation within 10⁻¹² of ±1 is decided by the bootstrap over models (10,000 resamples of the 10 models, fresh
+`default_rng(2026)`, share of resamples with accuracy − completeness ≤ 0 or not computable; significant if under 5%);
+all others by Williams' test. The report has a "decided by" column and says which method decided the main test. The
+script now prints **both commit hashes, plan `18f8be4…` and amendment `8661097…`, and whether either text has changed
+since** (both: unchanged). **Self-test: 41/41 passed** (`logs/analysis_2026-11-20/selftest.txt`, made-up data):
+- New: **(E)** accuracy ranking identical to MedQA, completeness one swap away → **bootstrap decides, not significant**
+  (59.2% of resamples against; by hand ≈ 59%: completeness only drops below 1 in resamples containing both swapped
+  models, P = 1 − 2·0.9¹⁰ + 0.8¹⁰ = 0.41); **(F)** accuracy identical, completeness unrelated → **bootstrap decides,
+  significant** (0 of 10,000 against). The grid marks each version's method (in F: Spearman versions by bootstrap,
+  Pearson versions by Williams); with 2 models, the half of resamples where a correlation can't be computed count
+  against; same seed → same result.
+- Reworked: (A) accuracy one swap from MedQA, completeness unrelated → Williams, significant (t 4.98, p 0.0008);
+  (C) completeness identical → bootstrap, not significant. (B) and (D) unchanged (Williams). The property behind the
+  amendment is kept as a check (Williams with ρ 1 vs 0.988 → p ≈ 10⁻⁹).
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with

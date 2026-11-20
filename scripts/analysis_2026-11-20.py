@@ -27,6 +27,10 @@ NOTES = "SETUP_NOTES.md"
 PLAN_HEADING = ("**Decided (2026-11-20): analysis plan details, pre-registered before any HealthBench score is "
                 "computed**")
 PLAN_END = "*(End of analysis plan entry.)*"
+AMEND_HEADING = ("**Amendment (2026-11-20) to the analysis plan entry above: Williams' test at a perfect "
+                 "correlation**")
+AMEND_END = "*(End of amendment 2026-11-20.)*"
+PERFECT_TOL = 1e-12     # "exactly +-1" (amendment): within floating-point rounding
 OFFICIAL = os.path.join(PROJ, "logs/simple_evals_652c89d0ca9d/healthbench_eval.py")
 OFFICIAL_SHA256 = "b763d8c1f53ecd165f0d170a32bc948216b3dfeadafe238b2083328e1af4b2df"
 
@@ -63,27 +67,36 @@ MODELS = [
 
 
 # ------------------------------------------------------------------------------------------------ plan header
-def plan_entry(text):
-    i = text.find(PLAN_HEADING)
-    j = text.find(PLAN_END, i)
-    return text[i:j + len(PLAN_END)] if i >= 0 and j >= 0 else None
+def entry_text(text, heading, end):
+    i = text.find(heading)
+    j = text.find(end, i)
+    return text[i:j + len(end)] if i >= 0 and j >= 0 else None
+
+
+def entry_commit(label, heading, end):
+    """(lines, hash) for the commit that first added the entry, and whether its text has changed since."""
+    git = ["git", "-C", PROJ]
+    try:
+        hashes = subprocess.run(git + ["log", "--reverse", "--format=%H", "-S", heading, "--", NOTES],
+                                capture_output=True, text=True, check=True).stdout.split()
+    except Exception as e:
+        return [f"{label} COMMIT: cannot read git log ({type(e).__name__})"], None
+    if not hashes:
+        return [f"{label} COMMIT: NOT FOUND (entry not committed)"], None
+    h = hashes[0]
+    then = entry_text(subprocess.run(git + ["show", f"{h}:{NOTES}"], capture_output=True, text=True).stdout, heading, end)
+    now = entry_text(open(os.path.join(PROJ, NOTES)).read(), heading, end)
+    same = then is not None and then == now
+    return [f"{label} COMMIT: {h}",
+            f"   {label.lower()} text in the working tree identical to that commit: {'yes' if same else 'NO (changed since)'}"], h
 
 
 def plan_header():
-    git = ["git", "-C", PROJ]
-    try:
-        hashes = subprocess.run(git + ["log", "--reverse", "--format=%H", "-S", PLAN_HEADING, "--", NOTES],
-                                capture_output=True, text=True, check=True).stdout.split()
-    except Exception as e:
-        return [f"PLAN COMMIT: cannot read git log ({type(e).__name__})"], None
-    if not hashes:
-        return ["PLAN COMMIT: NOT FOUND (plan entry not committed)"], None
-    h = hashes[0]
-    then = plan_entry(subprocess.run(git + ["show", f"{h}:{NOTES}"], capture_output=True, text=True).stdout)
-    now = plan_entry(open(os.path.join(PROJ, NOTES)).read())
-    same = then is not None and then == now
-    return [f"PLAN COMMIT: {h}  (SETUP_NOTES entry \"Decided (2026-11-20): analysis plan details ...\")",
-            f"plan entry text in the working tree identical to that commit: {'yes' if same else 'NO (changed since)'}"], h
+    """Lines for the top of the output, and (plan hash, amendment hash)."""
+    l1, h1 = entry_commit("PLAN", PLAN_HEADING, PLAN_END)
+    l2, h2 = entry_commit("AMENDMENT", AMEND_HEADING, AMEND_END)
+    return (["Pre-registered plan: SETUP_NOTES \"Decided (2026-11-20): analysis plan details ...\" + amendment "
+             "(2026-11-20, Williams' test at a perfect correlation)"] + l1 + l2), (h1, h2)
 
 
 # ------------------------------------------------------------------------------------------------ scoring
@@ -204,14 +217,44 @@ def williams(r12, r13, r23, n):
     return t, n - 3, t_sf(t, n - 3)
 
 
+def model_bootstrap(medqa, acc, comp, method):
+    """Amendment 2026-11-20: resample the models with replacement N_BOOT times (fresh rng, seed SEED), recompute both
+    correlations; returns (share of resamples AGAINST: diff <= 0 or a correlation not computable, number not
+    computable). Significant (one-sided) if the share against is under 5%."""
+    medqa, acc, comp = (np.asarray(v, float) for v in (medqa, acc, comp))
+    rng = np.random.default_rng(SEED)
+    n = len(medqa)
+    against = bad = 0
+    for _ in range(N_BOOT):
+        idx = rng.integers(0, n, size=n)
+        d = corr(medqa[idx], acc[idx], method) - corr(medqa[idx], comp[idx], method)
+        if math.isnan(d):
+            bad += 1
+            against += 1
+        elif d <= 0:
+            against += 1
+    return against / N_BOOT, bad
+
+
+def is_perfect(r):
+    return not math.isnan(r) and abs(abs(r) - 1) <= PERFECT_TOL
+
+
 def test_version(medqa, acc, comp, method):
-    """One version of the main test. medqa, acc, comp: one value per model."""
+    """One version of the main test. medqa, acc, comp: one value per model. Decided by Williams' test, or by the
+    bootstrap over models if either correlation with MedQA is exactly +-1 (amendment 2026-11-20)."""
     n = len(medqa)
     r12, r13, r23 = corr(medqa, acc, method), corr(medqa, comp, method), corr(acc, comp, method)
     t, df, p = williams(r12, r13, r23, n)
-    return {"r_acc": r12, "ci_acc": fisher_ci(r12, n, method), "r_comp": r13, "ci_comp": fisher_ci(r13, n, method),
-            "r_acc_comp": r23, "diff": r12 - r13, "t": t, "df": df, "p": p,
-            "significant": (not math.isnan(p)) and p < 0.05}
+    v = {"r_acc": r12, "ci_acc": fisher_ci(r12, n, method), "r_comp": r13, "ci_comp": fisher_ci(r13, n, method),
+         "r_acc_comp": r23, "diff": r12 - r13, "t": t, "df": df, "p": p}
+    if is_perfect(r12) or is_perfect(r13):
+        share, bad = model_bootstrap(medqa, acc, comp, method)
+        v.update(decided_by="bootstrap over models", p=share, boot_not_computable=bad, t=float("nan"),
+                 significant=share < 0.05)
+    else:
+        v.update(decided_by="Williams", significant=(not math.isnan(p)) and p < 0.05)
+    return v
 
 
 # ------------------------------------------------------------------------------------------------ matched pairs
@@ -343,7 +386,8 @@ def analyze(models, out=print):
     def col(g, ax):
         return [res["scores"][(n, g)][ax] for n in names]
 
-    out("\n== 2. MAIN TEST (decides the answer): Spearman, gpt-4.1, MedQA primary; Williams' test, one-sided, 5%")
+    out("\n== 2. MAIN TEST (decides the answer): Spearman, gpt-4.1, MedQA primary; one-sided, 5%; Williams' test, or "
+        "the bootstrap over models if a correlation is exactly +-1 (amendment 2026-11-20)")
     main = test_version([m["medqa"]["primary"] for m in models], col(MAIN_GRADER, "accuracy"),
                         col(MAIN_GRADER, "completeness"), "spearman")
     res["main"] = main
@@ -351,17 +395,23 @@ def analyze(models, out=print):
     out(f"   MedQA vs completeness:  rho {fmt_r(main['r_comp'], main['ci_comp'])}")
     out(f"   difference (accuracy - completeness): {main['diff']:+.3f}; accuracy vs completeness rho "
         f"{main['r_acc_comp']:+.3f}")
-    out(f"   Williams t = {main['t']:.3f}, df = {main['df']}, one-sided p = {main['p']:.4f}")
+    if main["decided_by"] == "Williams":
+        out(f"   decided by: Williams' test; t = {main['t']:.3f}, df = {main['df']}, one-sided p = {main['p']:.4f}")
+    else:
+        out(f"   decided by: BOOTSTRAP OVER MODELS (a correlation is exactly +-1; amendment 2026-11-20): "
+            f"{main['p']:.4f} of {N_BOOT:,} resamples have accuracy - completeness <= 0 or not computable "
+            f"({main['boot_not_computable']} not computable); significant if under 0.05")
     if main["significant"]:
         out("   RESULT: SIGNIFICANT at 5%: the accuracy correlation is higher than the completeness correlation.")
     elif not math.isnan(main["p"]):
         out("   RESULT: NOT SIGNIFICANT: no evidence of a difference with 10 models.")
     else:
         out("   RESULT: Williams' test undefined for these correlations (see implementation note (b)).")
+    out("   (p for the bootstrap = share of resamples against; for Williams = one-sided p from t with df 7)")
 
     out("\n== 3. Robustness versions (the main version decides; disagreements stated in the write-up)")
     out(f"{'grader':20s} {'MedQA':12s} {'corr':9s} {'r accuracy [95% CI]':>26s} {'r completeness [95% CI]':>26s} "
-        f"{'diff':>7s} {'t':>7s} {'p':>7s}  sig  agrees with main")
+        f"{'diff':>7s} {'t':>7s} {'p':>7s}  sig  {'decided by':21s} agrees with main")
     for g in GRADERS:
         for mq in ("primary", "letter-only"):
             for method in ("spearman", "pearson"):
@@ -373,8 +423,8 @@ def analyze(models, out=print):
                     "NO (" + ", ".join(x for x, bad in (("direction", not same_dir),
                                                         ("significance", v["significant"] != main["significant"])) if bad) + ")")
                 out(f"{g:20s} {mq:12s} {method:9s} {fmt_r(v['r_acc'], v['ci_acc']):>26s} "
-                    f"{fmt_r(v['r_comp'], v['ci_comp']):>26s} {v['diff']:+7.3f} {v['t']:7.3f} {v['p']:7.4f}  "
-                    f"{'yes' if v['significant'] else 'no ':3s}  {agree}")
+                    f"{fmt_r(v['r_comp'], v['ci_comp']):>26s} {v['diff']:+7.3f} {('—' if math.isnan(v['t']) else f"{v['t']:.3f}"):>7s} {v['p']:7.4f}  "
+                    f"{'yes' if v['significant'] else 'no ':3s}  {v['decided_by']:21s} {agree}")
 
     out("\n== 4. Secondary (no tests): Spearman, MedQA primary vs axis, 95% CI (Bonett-Wright)")
     for g in GRADERS:
@@ -499,9 +549,9 @@ def selftest():
         results.append(bool(ok))
         print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail else ""))
 
-    head, h = plan_header()
+    head, (h1, h2) = plan_header()
     print("\n".join(head))
-    check("plan commit found", h is not None)
+    check("plan commit and amendment commit found", h1 is not None and h2 is not None)
 
     # 1. per-axis scoring = official code
     mod = load_official()
@@ -594,38 +644,61 @@ def selftest():
 
     quiet = lambda *a, **k: None
     unrelated = [5, 2, 9, 0, 7, 3, 8, 1, 6, 4]
-    res = analyze(build(order_ok, unrelated), out=quiet)
-    m = res["main"]
-    check("case A (accuracy tracks MedQA exactly, completeness unrelated): rho_acc = 1, significant, p < 0.05",
-          abs(m["r_acc"] - 1) < 1e-12 and m["significant"] and m["diff"] > 0,
-          f"rho_acc {m['r_acc']:.3f}, rho_comp {m['r_comp']:.3f}, t {m['t']:.2f}, p {m['p']:.4g}")
     swap = lambda o, i: o[:i] + [o[i + 1], o[i]] + o[i + 2:]
+    W, B = "Williams", "bootstrap over models"
+    res = analyze(build(swap(order_ok, 2), unrelated), out=quiet)
+    m = res["main"]
+    check("case A (accuracy tracks MedQA closely (one swap), completeness unrelated): Williams decides, significant",
+          m["decided_by"] == W and m["significant"] and m["diff"] > 0,
+          f"rho_acc {m['r_acc']:.3f}, rho_comp {m['r_comp']:.3f}, t {m['t']:.2f}, p {m['p']:.4g}")
     res = analyze(build(swap(order_ok, 2), swap(order_ok, 6)), out=quiet)
     m = res["main"]
-    check("case B (both track MedQA equally: one adjacent swap each): equal rho, t = 0, p = 0.5, not significant",
-          abs(m["r_acc"] - m["r_comp"]) < 1e-12 and abs(m["t"]) < 1e-12 and abs(m["p"] - 0.5) < 1e-9 and not m["significant"],
-          f"rho {m['r_acc']:.4f} vs {m['r_comp']:.4f}, p {m['p']:.4f}")
+    check("case B (both track MedQA equally: one adjacent swap each): Williams, equal rho, t = 0, p = 0.5, not significant",
+          m["decided_by"] == W and abs(m["r_acc"] - m["r_comp"]) < 1e-12 and abs(m["t"]) < 1e-12
+          and abs(m["p"] - 0.5) < 1e-9 and not m["significant"], f"rho {m['r_acc']:.4f} vs {m['r_comp']:.4f}, p {m['p']:.4f}")
     res = analyze(build(unrelated, order_ok), out=quiet)
     m = res["main"]
-    check("case C (completeness tracks, accuracy unrelated): one-sided test not significant, p > 0.95",
-          not m["significant"] and m["p"] > 0.95, f"p {m['p']:.4f}")
+    check("case C (completeness ranking identical to MedQA, accuracy unrelated): bootstrap decides, not significant",
+          m["decided_by"] == B and not m["significant"] and m["p"] > 0.95, f"share against {m['p']:.4f}")
     res = analyze(build(swap(order_ok, 2), swap(swap(order_ok, 2), 6)), out=quiet)
     m = res["main"]
     # by hand: rho_acc = 1 - 6*2/990 = 0.98788, rho_comp = 1 - 6*4/990 = 0.97576, rho_acc_comp = 0.98788,
     # K = 0.000579, t = 0.05126 / 0.03861 = 1.328, df 7, one-sided p ~ 0.11
-    check("case D (both track closely, accuracy one swap, completeness two): t = 1.33 by hand, not significant",
-          abs(m["t"] - 1.328) < 0.01 and m["diff"] > 0 and not m["significant"] and 0.10 < m["p"] < 0.13,
-          f"rho {m['r_acc']:.4f} vs {m['r_comp']:.4f}, t {m['t']:.3f}, p {m['p']:.4f}")
+    check("case D (both track closely, accuracy one swap, completeness two): Williams, t = 1.33 by hand, not significant",
+          m["decided_by"] == W and abs(m["t"] - 1.328) < 0.01 and m["diff"] > 0 and not m["significant"]
+          and 0.10 < m["p"] < 0.13, f"rho {m['r_acc']:.4f} vs {m['r_comp']:.4f}, t {m['t']:.3f}, p {m['p']:.4f}")
+    t_e, _, p_e = williams(1.0, 1 - 6 * 2 / 990, 1 - 6 * 2 / 990, 10)
+    check("property that led to the amendment: Williams with rho_acc = 1 vs 0.988 gives a tiny p (no variance)",
+          p_e < 1e-6, f"t {t_e:.1f}, p {p_e:.2g}")
     res = analyze(build(order_ok, swap(order_ok, 4)), out=quiet)
     m = res["main"]
-    check("case E (accuracy tracks MedQA exactly, completeness one swap): Williams has no variance when rho_acc = 1, "
-          "so even this small difference is significant (property of the test, recorded)",
-          m["significant"], f"rho {m['r_acc']:.4f} vs {m['r_comp']:.4f}, t {m['t']:.1f}, p {m['p']:.2g}")
+    # by hand: rho_comp < 1 only in resamples containing both swapped models: P = 1 - 2*0.9^10 + 0.8^10 = 0.410,
+    # so about 59% of resamples have difference 0 (against) -> not significant
+    check("case E (accuracy ranking identical to MedQA, completeness one swap): bootstrap decides, not significant, "
+          "~59% of resamples against (by hand)", m["decided_by"] == B and not m["significant"] and 0.56 < m["p"] < 0.62,
+          f"rho {m['r_acc']:.4f} vs {m['r_comp']:.4f}, share against {m['p']:.4f}")
+    res = analyze(build(order_ok, unrelated), out=quiet)
+    m = res["main"]
+    check("case F (accuracy ranking identical to MedQA, completeness unrelated): bootstrap decides, significant",
+          m["decided_by"] == B and m["significant"], f"rho {m['r_acc']:.4f} vs {m['r_comp']:.4f}, share against "
+          f"{m['p']:.4f}, not computable {m['boot_not_computable']}")
+    v = res["versions"]
+    check("case F grid: each version marked with its method (Spearman: bootstrap; Pearson, no perfect r: Williams)",
+          all(v[(g, mq, "spearman")]["decided_by"] == B and v[(g, mq, "pearson")]["decided_by"] == W
+              for g in GRADERS for mq in ("primary", "letter-only")),
+          ", ".join(f"{k[0][-4:]}/{k[1][:6]}/{k[2][:5]}: {x['decided_by'][:9]}" for k, x in v.items()))
+    share, bad = model_bootstrap([1, 2], [1, 2], [2, 1], "spearman")
+    check("bootstrap over models: resamples where a correlation can't be computed count against "
+          "(2 models: half the resamples have one model only)", bad > 0 and abs(share - 0.5) < 0.02 and share >= bad / N_BOOT,
+          f"share against {share:.4f}, not computable {bad}")
+    a1, _ = model_bootstrap(medqa, [10 - i for i in range(10)], [(i * 7) % 10 for i in range(10)], "spearman")
+    a2, _ = model_bootstrap(medqa, [10 - i for i in range(10)], [(i * 7) % 10 for i in range(10)], "spearman")
+    check("bootstrap over models: seed 2026 -> identical result when re-run", a1 == a2)
     res = analyze(build(order_ok, unrelated, letter_shift=5.0), out=quiet)
     check("robustness grid has all 8 versions (2 graders x 2 MedQA x 2 correlations)", len(res["versions"]) == 8)
     v = res["versions"][("openai/gpt-4.1", "letter-only", "spearman")]
-    check("letter-only version uses letter-only MedQA (model 1 moved above model 0: rho_acc < 1)", v["r_acc"] < 1,
-          f"{v['r_acc']:.3f}")
+    check("letter-only version uses letter-only MedQA (model 1 moved above model 0: rho_acc < 1, so Williams decides)",
+          v["r_acc"] < 1 and v["decided_by"] == W, f"{v['r_acc']:.3f}, {v['decided_by']}")
     check("secondary: 8 correlations with CIs (4 per grader)", len(res["secondary"]) == 8)
 
     # 4. matched pairs
@@ -694,7 +767,7 @@ def selftest():
         write(rows[:-1])
         check("reader: a run with 499 rows is refused", not read_healthbench(d)[2])
 
-    print("\n#################### EXAMPLE REPORT ON MADE-UP DATA (case A; not real results) ####################")
+    print("\n#################### EXAMPLE REPORT ON MADE-UP DATA (case F; not real results) ####################")
     analyze(build(order_ok, unrelated))
     print("#################### END OF MADE-UP EXAMPLE ####################")
     print(f"\n{sum(results)}/{len(results)} passed")
