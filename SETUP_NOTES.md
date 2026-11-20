@@ -356,6 +356,88 @@ checked: 500 rows). Run folders under `medmarks/environments/healthbench/outputs
 HealthBench scores **not computed yet**. Refusals (possible-refusal counts above) are reviewed for all models at the
 analysis step. **HealthBench data collection is done.**
 
+**Official per-axis scoring, read 2026-11-20** (openai/simple-evals `healthbench_eval.py` at commit
+`652c89d0ca9df547706735883097e9537d40dc47`, 2026-04-22, the data check's commit; file SHA-256 `b763d8c1f53e…`, saved
+git-ignored in `logs/simple_evals_652c89d0ca9d/`). Functions `calculate_score`, `grade_sample`,
+`_aggregate_get_clipped_mean`:
+- **Per conversation, per axis** (rubric tag `axis:…`): take that conversation's criteria with the tag. **Possible
+  points** = the sum of the *positive* points among them. **Achieved points** = the sum of the points of every criterion
+  the grader marked met, **including negative-point criteria** (a met negative criterion subtracts). Score = achieved ÷
+  possible. It is **not clipped per conversation**: it can go below 0 (it cannot go above 1).
+- **No positive criterion on the axis** (no criteria on that axis at all, or only negative-point ones): possible points
+  = 0, the score is "none", and the conversation is **left out of that axis's average** (so each axis averages over
+  its own number of conversations).
+- **Model's axis score** = the plain mean of the per-conversation scores that exist, **then clipped to [0, 1]**.
+- **Overall** = the same with all criteria (every conversation has positive criteria, so all are counted).
+- (Theme tags get the conversation's overall score; a bootstrap standard deviation, 1,000 resamples, is also printed;
+  not used here.)
+- **How the tool differs** (`healthbench.py`, `reward_healthbench`): it (a) **averages the two graders** per criterion
+  (`multi_judge.mean`) into one reward, and (b) **clips each conversation to [0, 1]** before averaging. So the tool's
+  overall is not the official overall of either grader. Clipping matters here: a structural count on one run (Llama
+  3.3 70B) found conversations whose unclipped score is below 0 (count only; no score computed). Each grader's own
+  verdicts are stored per criterion (`judge_feedback[0].judges[i].scores.criterion_scores` = points if met, else 0;
+  no criterion has 0 points), so the official method can be applied per grader.
+
+**Decided (2026-11-20): analysis plan details, pre-registered before any HealthBench score is computed**
+1. **Per-axis scores:** the official code's method, one score per model per axis per grader. Check (when real data is
+   analyzed): the overall score from this method must match the tool's overall score for every run.
+2. **Main test:** Spearman correlation across the 10 models between MedQA primary score and HealthBench accuracy, and
+   between MedQA primary score and HealthBench completeness, using gpt-4.1's scores. Hypothesis: the accuracy
+   correlation is higher. Decided by Williams' test for two dependent correlations sharing a variable (as in Graham &
+   Baldwin, EMNLP 2014), applied to the Spearman values, one-sided, 5% level. Report both correlations with 95% CIs
+   (Fisher z, Bonett-Wright standard error), their difference and the p-value, whatever the result. If not
+   significant, the write-up says "no evidence of a difference with 10 models", never "MedQA predicts both equally".
+3. **Robustness versions:** the same test with gpt-4.1-mini's scores, with letter-only MedQA, with Pearson instead of
+   Spearman, and all combinations. The main version (Spearman, gpt-4.1, primary MedQA) decides the answer. The others
+   go in one table; any disagreement in direction or significance is stated plainly in the write-up.
+4. **Secondary** (no tests, 95% CIs only): Spearman between MedQA and context awareness, communication quality,
+   instruction following (flagged as noisiest), and overall HealthBench, for both graders.
+5. **Matched pairs:** any two models whose exact MedQA primary scores are less than 2.5 points apart. For each pair:
+   difference in overall HealthBench score and per axis, with a 95% CI from a paired bootstrap over the same 500
+   conversations (10,000 resamples, seed 2026). "Differ" = CI excludes 0. Descriptive only, no correction for
+   multiple pairs, not a main claim. **The pairs** (exact MedQA primary, final MedQA runs, n = 1,273):
+
+| Pair | MedQA primary | Difference (points) |
+|---|---|---|
+| gpt-oss-120b vs DeepSeek V3.2 | 1,167 (91.673%) vs 1,144 (89.867%) | 1.807 |
+| gpt-oss-120b vs Mistral Large 3 | 1,167 (91.673%) vs 1,136 (89.238%) | 2.435 |
+| DeepSeek V3.2 vs Mistral Large 3 | 1,144 (89.867%) vs 1,136 (89.238%) | 0.628 |
+| DeepSeek V3.2 vs DeepSeek V3 0324 | 1,144 (89.867%) vs 1,129 (88.688%) | 1.178 |
+| Mistral Large 3 vs DeepSeek V3 0324 | 1,136 (89.238%) vs 1,129 (88.688%) | 0.550 |
+| Llama 3.3 70B vs gpt-oss-20b | 1,086 (85.310%) vs 1,059 (83.189%) | 2.121 |
+| Gemma 3 27B vs Mistral Small 3.2 | 991 (77.848%) vs 974 (76.512%) | 1.335 |
+
+   (7 pairs. Not pairs: gpt-oss-120b vs DeepSeek V3 0324 2.985; DeepSeek V3 0324 vs Llama 3.3 70B 3.378.) MedQA runs:
+   gpt-oss-120b `85bdfbd5`, DeepSeek V3.2 `6dcd26fe_reask`, Mistral Large 3 `7f4273df`, DeepSeek V3 0324 `fbfe4ff0`,
+   Llama 3.3 70B `f690cb7f`, gpt-oss-20b `eb63b5b2_blankretry`, Gemma 3 27B `f9ae6b81`, Mistral Small 3.2 `daf1b907`,
+   Llama 3.1 8B `8b46a199`, Gemma 3 4B `47f23dd2`.
+6. **Refusals** are reviewed descriptively; no score is ever changed because of them. **Runaways** are graded as is
+   (rule 27).
+
+**Implementation notes (Claude, 2026-11-20; they fill gaps, they don't change the decisions above; item (a) needs
+the user's confirmation):**
+- **(a) Item 1's check cannot pass as worded:** the tool's overall averages the two graders and clips per
+  conversation, the official method does neither (see above), so the two are not expected to be equal. The script
+  therefore runs **two checks instead:** (i) **pass/fail:** the tool's own formula, recomputed from the stored
+  per-grader verdicts, must equal the tool's reward on every conversation and its `avg_reward` for every run (this
+  proves the verdicts are read correctly, which the official scores are built from); (ii) **reported:** the official
+  overall per grader next to the tool's overall, with the difference.
+- **(b) Spearman** = Pearson correlation of ranks, ties given the average rank. **Williams' test** uses the three
+  Spearman values (MedQA–accuracy, MedQA–completeness, accuracy–completeness): t = (r₁₂ − r₁₃)·√((n−1)(1+r₂₃)) /
+  √(2K(n−1)/(n−3) + ((r₁₂+r₁₃)/2)²(1−r₂₃)³), K = 1 − r₁₂² − r₁₃² − r₂₃² + 2r₁₂r₁₃r₂₃, df = n − 3 = 7; one-sided p =
+  P(T > t). Undefined (reported as such) if the denominator is 0, e.g. all three correlations exactly 1.
+- **(c) CIs:** Spearman: Fisher z with the Bonett-Wright standard error √((1 + r²/2)/(n − 3)). Pearson versions: Fisher z
+  with the usual 1/√(n − 3). r = ±1 → that end of the CI is ±1.
+- **(d) Matched pairs:** "differ" is decided on **gpt-4.1** (the main grader, 2026-11-13); gpt-4.1-mini is shown
+  alongside. Conversations are matched by `prompt_id`. Each pair uses a fresh generator `numpy.random.default_rng(2026)`
+  (so every pair gets the same 10,000 resamples of the 500 conversations); in each resample, each model's axis score is
+  computed with the official method on the resampled conversations; percentile CI (2.5th–97.5th).
+- **(e) MedQA:** primary = the benchmark's own reward; letter-only = `scripts/letter_only_score.py`'s rule (notes file,
+  Part 8), both from the final MedQA runs listed in item 5.
+- **(f) HealthBench runs:** the final runs listed above (2026-11-20). The script refuses to use a run with any request
+  error, empty reply, grader failure or a row count other than 500.
+*(End of analysis plan entry.)*
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
@@ -889,6 +971,7 @@ the next entry.
    byte for byte and field by field; the seed-2026 sample of 500 (5,750 criteria) matches exactly.*
 7. ~~Raise credits and the key limit.~~ *Done 2026-11-17: limit $25.*
 8. ~~Run full MedQA.~~ *Done 2026-11-18: all 10 models, 1,273 questions; primary scores above.*
+9. ~~Full HealthBench runs (all 10 models).~~ *Done 2026-11-20 (Current status): all 10 final, runs to use listed.*
 
 ### Cost so far (OpenRouter Activity page, all runs to 2026-11-11)
 
