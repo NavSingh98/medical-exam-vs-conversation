@@ -276,15 +276,60 @@ verdict on all 5,750 criteria for every model; **0 gpt-4.1 429s** anywhere; 0 gr
   llama-3.1-8b 57, gpt-oss-20b 17, gpt-oss-120b 10, others 0.
 - **Runaways (conversation 53 on both):** mistral-small-3.2 stopped at 16,384 tokens; llama-3.1-8b ran to
   111,465 tokens (≈ 359,000 characters). Both graders read the whole reply for every criterion of the conversation,
-  which is probably most of llama-3.1-8b's +13% (not checked). Graded as is; the runaway rule applies at analysis.
+  which is probably most of llama-3.1-8b's +13% (not checked). **Graded as is and reported** (runaway rule: nothing
+  more; conversation 53 is **not** excluded or re-scored for either model). *(Wording corrected 2026-11-20: it read
+  "the runaway rule applies at analysis", which only meant "reported in the write-up".)*
 - **`grader_failures.py` exit 1** on gemma-3-4b, gpt-oss-20b and deepseek-v3.2 is caused only by tested-model
   problems (0 failed grader criteria on all three); the gate correctly let the list continue.
-- **Pending (PAID; ask first):** re-ask rule (rule 22) for the 6 request errors (gemma-3-4b 206, 212, 239;
+- **Pending (PAID; ask first; done 2026-11-20, see below):** re-ask rule (rule 22) for the 6 request errors (gemma-3-4b 206, 212, 239;
   deepseek-v3.2 183, 198, 330) and blank-answer rule for gpt-oss-20b conversation 27 (retry once, then count as
   wrong). Scores for these 3 models are not final until then; the other 6 models (2–6, 9) are final pending the
   Activity page check. Only **$45.21** is left under the key limit.
 - **Activity page check: pending (user)** for models 2–10 (each model's rows answered by its pinned provider; grader
   rows by OpenAI).
+
+**Decided (2026-11-20): cost rule for re-asks.** The **$45 rule applies to full-model runs only.** For re-asks
+(re-ask rule 22, blank-answer rule): estimate the cost first (tested model + both graders for every conversation
+redone); **go ahead if it is under $5 and under half of limit_remaining; otherwise stop and ask.** Applied by
+`scripts/reask_estimate.py` to its **high** estimate (all allowed rounds paid in full; every criterion graded on a
+reply as long as the model's longest *visible* reply in the run; + $0.05 per conversation for the tested model).
+The graders see only the visible reply (`completion[-1]["content"]` in `healthbench.py`), never hidden reasoning, so
+visible length (characters ÷ 4) is used, not output tokens: a first version used DeepSeek V3.2's 32,888 output
+tokens (mostly reasoning) and gave $14.23, which overstated what the graders read.
+
+**Copy-and-resume tested on HealthBench (2026-11-20, free, fake server): 19/19 passed.**
+`scripts/healthbench_reask_2026-11-20.sh fake-test` copied Gemma 3 4B's run `8307a026`, deleted 5 conversations from
+the copy (example_ids 0, 205, 211, 238, 499; one multi-turn), resumed with the identical command + `--resume`
+against `mock_judge_server.py --no-text`, and checked (`scripts/healthbench_resume_check.py`):
+- only the 5 deleted conversations went to the tested model (5 calls, same message counts, identical provider pin);
+- both graders graded all 48 of their criteria through the guard at the usual pacing (mean spacing over any 10 calls
+  1.199 s for gpt-4.1, 0.199 s for mini);
+- the copy has 500 rows with the same example_ids, each once; the 495 untouched rows are byte-identical (same scores);
+  the redone rows are the same conversations (prompt_id, prompt, criteria);
+- the original folder is unchanged (SHA-256 over all files `0d6ebd4f…`).
+The first try failed one check (one gpt-4.1-mini gap 0.186 s < 0.2 s): fake-server arrival jitter of a few ms, also
+in the 2026-11-19 normal dry run (min gaps 1.187 / 0.194 s); the guard spaces call *starts* exactly. The check was
+changed to the per-10-call rate (within 1%) and the test re-run. Logs `logs/healthbench_reask_2026-11-20/fake_test*/`;
+the test copy was deleted.
+
+**HealthBench re-asks done (2026-11-20 18:33–18:52 UTC, PAID, approved), one model at a time**, by
+`scripts/healthbench_reask_2026-11-20.sh run` (tmux `hbreask`; logs `logs/healthbench_reask_2026-11-20/`:
+`reask.log`, `key_usage.jsonl`, `<name>.<mode>.grader_failures.txt`, `.gate.txt`). **Originals untouched**
+(checksum before = after, all three). **Every conversation succeeded in round 1**; none still failing.
+
+| Model | Copy (final run) | Rule | Conversations redone | Estimate (avg / high) | Outcome | `grader_failures.py` on copy | Cost |
+|---|---|---|---|---|---|---|---|
+| Gemma 3 4B | `8307a026_reask` | re-ask (rule 22) | 206, 212, 239 | $0.27 / $0.97 | all 3 answered in round 1 (770–1,140 tokens), graded 19/19 by both | **exit 0** (scores final) | **$0.09** |
+| DeepSeek V3.2 | `2b76592e_reask` | re-ask (rule 22) | 183, 198, 330 | $0.75 / $4.66 | all 3 answered in round 1 (731–3,393 tokens), graded 55/55 by both | **exit 0** (scores final) | **$0.31** |
+| gpt-oss-20b | `6b065f02_blankretry` | blank-answer (once) | 27 | $0.14 / $0.41 | answered (2,582 tokens, non-empty), graded 26/26 by both | **exit 0** (scores final) | **$0.12** |
+
+- Each copy: 500 rows, same example_ids as the original, the untouched 499/497 rows identical to the original; gate OK,
+  0 request errors, 0 empty replies, 0 gpt-4.1 429s. **Disclose:** 6 conversations re-asked, 1 blank retried.
+- **Cost $0.52 in total** (key usage $279.79 → $280.31, each read 5 min after; limit_remaining **$44.69**).
+- **Runs to use for HealthBench:** the 7 untouched originals + `8307a026_reask`, `2b76592e_reask`,
+  `6b065f02_blankretry` (originals `8307a026`, `2b76592e`, `6b065f02` kept as records, no longer used).
+  HealthBench scores **not computed yet**.
+- **Still pending:** Activity page check for models 2–10 (user); refusal review for all models at the analysis step.
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
@@ -1284,6 +1329,10 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `regrade_failed.py list <run_dir>` | Lists the failed gpt-4.1 grader calls in a run and prints one full grader prompt | Free |
 | `regrade_failed.py verify <run_dir> <mock_url> <capture_file>` | Runs the tool's own grading code against a local fake server (start `mock_judge_server.py <port> <capture_file>` first) and checks the rebuilt prompts are byte-identical | Free |
 | `regrade_failed.py regrade <run_dir> <out_file>` | Re-sends only the failed criteria to the real grader, ~6 s apart, retrying on rejection; writes a new file, never touches the run | **Paid** |
+| `healthbench_reask_2026-11-20.sh fake-test <name> <orig> <ids> <port> <log_dir>` | Copy-and-resume test on HealthBench against the fake server: deletes those conversations from a copy, resumes with the identical command + `--resume`, checks with `healthbench_resume_check.py`, deletes the copy | Free |
+| `healthbench_reask_2026-11-20.sh run <name> <orig> <reask\|blank> <full_cost> <log_dir>` | Re-ask rule (up to 3 rounds, into `<run>_reask`) or blank-answer rule (once, into `<run>_blankretry`) by copy-and-resume; key reading + cost rule before, key reading 5 min after, `grader_failures.py` and the gate on the copy | **Paid** |
+| `reask_estimate.py <run_dir> <reask\|blank> <full_cost> <rounds> [limit_remaining]` | Average and high cost estimate for redoing conversations; applies the re-ask cost rule (high < $5 and < half of limit_remaining) | Free |
+| `healthbench_resume_check.py tree\|prep\|verify …` | Folder checksum; prepare a test copy; verify a fake resume (calls, pacing, rows, untouched rows, original unchanged) | Free |
 | `analyze_two_judges.py <run_dir> <worker_log> [<regrade_file>]` | Per-grader failures, blank replies, per-grader scores (tool's formula and parser), agreement by axis, criteria and token averages. Run from `medmarks/environments/healthbench/` with `uv run --project ~/medbench-project/medmarks python ~/medbench-project/scripts/analyze_two_judges.py …` so it can import the tool's `healthbench` module | Free |
 
 | `grader_failures.py <run_dir>` | End-of-run report, by conversation number (1..N). Conversation problems: tested-model error, missing/empty reply, no grading data (an error during grading, which the tool scores 0 silently), incomplete grading. Per grader: criteria with no reply or an unreadable reply. Exit 1 if any. Read-only. Run like `analyze_two_judges.py` | Free |

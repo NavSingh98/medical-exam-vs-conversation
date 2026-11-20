@@ -151,6 +151,9 @@ run_list() {  # names...; stops on budget, missing run, non-zero exit or grader-
   status "LIST DONE: $*"
 }
 
+# When sourced (e.g. by healthbench_reask_2026-11-20.sh, to reuse MODELS / build_cmd / ENV_PREFIX), stop here.
+[[ "${BASH_SOURCE[0]}" != "$0" ]] && return 0
+
 case "$1" in
   names) echo "${ALL_NAMES[*]}" ;;
   print)
