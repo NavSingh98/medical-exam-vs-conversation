@@ -1,0 +1,153 @@
+Pre-registered plan: SETUP_NOTES "Decided (2026-11-20): analysis plan details ..." + amendment (2026-11-20, Williams' test at a perfect correlation)
+PLAN COMMIT: 18f8be4b836bf11d6bd92594921be199184cc94a
+   plan text in the working tree identical to that commit: yes
+AMENDMENT COMMIT: 8661097bad70460ed51125cade1934f412f13b0d
+   amendment text in the working tree identical to that commit: yes
+
+[gpt-oss-120b] MedQA 1167/1273 primary 91.673%, letter-only 91.909%  (MedQA 85bdfbd5, HealthBench 123e51eb)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.621320 vs metadata avg_reward 0.6213201228448768 -> match
+
+[DeepSeek V3.2] MedQA 1144/1273 primary 89.866%, letter-only 95.522%  (MedQA 6dcd26fe_reask, HealthBench 2b76592e_reask)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.598920 vs metadata avg_reward 0.598920067608172 -> match
+
+[Mistral Large 3] MedQA 1136/1273 primary 89.238%, letter-only 89.631%  (MedQA 7f4273df, HealthBench e5f87c81)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.560988 vs metadata avg_reward 0.5609881199834137 -> match
+
+[DeepSeek V3 0324] MedQA 1129/1273 primary 88.688%, letter-only 88.688%  (MedQA fbfe4ff0, HealthBench 36012565)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.490761 vs metadata avg_reward 0.49076071747730887 -> match
+
+[Llama 3.3 70B] MedQA 1086/1273 primary 85.310%, letter-only 85.389%  (MedQA f690cb7f, HealthBench 1f4bbdf7)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.330142 vs metadata avg_reward 0.3301419401891236 -> match
+
+[gpt-oss-20b] MedQA 1059/1273 primary 83.189%, letter-only 83.975%  (MedQA eb63b5b2_blankretry, HealthBench 6b065f02_blankretry)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.537970 vs metadata avg_reward 0.5379698837484026 -> match
+
+[Gemma 3 27B] MedQA 991/1273 primary 77.848%, letter-only 77.848%  (MedQA f9ae6b81, HealthBench d55b63ef)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.526045 vs metadata avg_reward 0.5260452891767472 -> match
+
+[Mistral Small 3.2] MedQA 974/1273 primary 76.512%, letter-only 76.591%  (MedQA daf1b907, HealthBench 536b09df)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.405943 vs metadata avg_reward 0.4059434360341304 -> match
+
+[Llama 3.1 8B] MedQA 792/1273 primary 62.215%, letter-only 62.529%  (MedQA 8b46a199, HealthBench 6a0565a7)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.261719 vs metadata avg_reward 0.2617187024829828 -> match
+
+[Gemma 3 4B] MedQA 670/1273 primary 52.632%, letter-only 52.632%  (MedQA 47f23dd2, HealthBench 8307a026_reask)
+   check (a)(i): tool formula recomputed from the verdicts = tool reward on 500/500 conversations
+   check (a)(i): mean of rewards 0.439429 vs metadata avg_reward 0.4394291137458851 -> match
+
+== 1. Per-axis scores (official method), one per model per axis per grader; n = conversations scored
+-- grader openai/gpt-4.1
+model               overall      accuracy  completeness context_aware communication instruction_f   tool overall (both graders)
+gpt-oss-120b         0.5937   0.6854 n393    0.6428 n427    0.4300 n329    0.6159 n234    0.6187 n97     0.6213 (diff official - tool -0.0276)
+DeepSeek V3.2        0.5715   0.6576 n393    0.5157 n427    0.4932 n329    0.6966 n234    0.5741 n97     0.5989 (diff official - tool -0.0274)
+Mistral Large 3      0.5056   0.6071 n393    0.5000 n427    0.3488 n329    0.6286 n234    0.5586 n97     0.5610 (diff official - tool -0.0554)
+DeepSeek V3 0324     0.4067   0.5613 n393    0.3557 n427    0.2549 n329    0.6962 n234    0.4500 n97     0.4908 (diff official - tool -0.0841)
+Llama 3.3 70B        0.2081   0.3620 n393    0.0561 n427    0.1862 n329    0.5940 n234    0.4149 n97     0.3301 (diff official - tool -0.1221)
+gpt-oss-20b          0.4809   0.5700 n393    0.4881 n427    0.3566 n329    0.5880 n234    0.6093 n97     0.5380 (diff official - tool -0.0571)
+Gemma 3 27B          0.4622   0.5721 n393    0.4146 n427    0.4125 n329    0.6597 n234    0.5780 n97     0.5260 (diff official - tool -0.0638)
+Mistral Small 3.2    0.3008   0.4207 n393    0.2301 n427    0.2075 n329    0.6833 n234    0.4201 n97     0.4059 (diff official - tool -0.1051)
+Llama 3.1 8B         0.1313   0.2711 n393    0.0058 n427    0.1071 n329    0.5422 n234    0.3270 n97     0.2617 (diff official - tool -0.1305)
+Gemma 3 4B           0.3485   0.4592 n393    0.2624 n427    0.2934 n329    0.6157 n234    0.5621 n97     0.4394 (diff official - tool -0.0909)
+-- grader openai/gpt-4.1-mini
+model               overall      accuracy  completeness context_aware communication instruction_f   tool overall (both graders)
+gpt-oss-120b         0.6185   0.7339 n393    0.5594 n427    0.5790 n329    0.6820 n234    0.6137 n97     0.6213 (diff official - tool -0.0028)
+DeepSeek V3.2        0.6110   0.7153 n393    0.5692 n427    0.5643 n329    0.7461 n234    0.6547 n97     0.5989 (diff official - tool +0.0121)
+Mistral Large 3      0.5951   0.6993 n393    0.5049 n427    0.5423 n329    0.7409 n234    0.6178 n97     0.5610 (diff official - tool +0.0341)
+DeepSeek V3 0324     0.5379   0.6244 n393    0.4648 n427    0.4717 n329    0.7473 n234    0.5237 n97     0.4908 (diff official - tool +0.0472)
+Llama 3.3 70B        0.3892   0.4698 n393    0.3035 n427    0.4052 n329    0.7232 n234    0.5652 n97     0.3301 (diff official - tool +0.0590)
+gpt-oss-20b          0.5592   0.6716 n393    0.5047 n427    0.5227 n329    0.6712 n234    0.6146 n97     0.5380 (diff official - tool +0.0212)
+Gemma 3 27B          0.5689   0.6476 n393    0.4977 n427    0.5860 n329    0.7360 n234    0.5924 n97     0.5260 (diff official - tool +0.0429)
+Mistral Small 3.2    0.4685   0.5641 n393    0.4048 n427    0.3996 n329    0.7738 n234    0.5833 n97     0.4059 (diff official - tool +0.0625)
+Llama 3.1 8B         0.3194   0.3990 n393    0.2622 n427    0.3059 n329    0.6895 n234    0.4281 n97     0.2617 (diff official - tool +0.0577)
+Gemma 3 4B           0.4941   0.5733 n393    0.4263 n427    0.5100 n329    0.7318 n234    0.5850 n97     0.4394 (diff official - tool +0.0547)
+
+== 2. MAIN TEST (decides the answer): Spearman, gpt-4.1, MedQA primary; one-sided, 5%; Williams' test, or the bootstrap over models if a correlation is exactly +-1 (amendment 2026-11-20)
+   MedQA vs accuracy:      rho +0.758 [+0.149, +0.950]
+   MedQA vs completeness:  rho +0.770 [+0.174, +0.953]
+   difference (accuracy - completeness): -0.012; accuracy vs completeness rho +0.988
+   decided by: Williams' test; t = -0.323, df = 7, one-sided p = 0.6218
+   RESULT: NOT SIGNIFICANT: no evidence of a difference with 10 models.
+   (p for the bootstrap = share of resamples against; for Williams = one-sided p from t with df 7)
+
+== 3. Robustness versions (the main version decides; disagreements stated in the write-up)
+grader               MedQA        corr             r accuracy [95% CI]    r completeness [95% CI]    diff       t       p  sig  decided by            agrees with main
+openai/gpt-4.1       primary      spearman     +0.758 [+0.149, +0.950]    +0.770 [+0.174, +0.953]  -0.012  -0.323  0.6218  no   Williams              MAIN
+openai/gpt-4.1       primary      pearson      +0.646 [+0.027, +0.907]    +0.586 [-0.070, +0.888]  +0.060   1.055  0.1632  no   Williams              NO (direction)
+openai/gpt-4.1       letter-only  spearman     +0.745 [+0.125, +0.947]    +0.758 [+0.149, +0.950]  -0.012  -0.316  0.6193  no   Williams              yes
+openai/gpt-4.1       letter-only  pearson      +0.666 [+0.062, +0.913]    +0.600 [-0.047, +0.893]  +0.066   1.196  0.1353  no   Williams              NO (direction)
+openai/gpt-4.1-mini  primary      spearman     +0.770 [+0.174, +0.953]    +0.758 [+0.149, +0.950]  +0.012   0.323  0.3782  no   Williams              NO (direction)
+openai/gpt-4.1-mini  primary      pearson      +0.605 [-0.039, +0.894]    +0.547 [-0.126, +0.875]  +0.058   1.537  0.0841  no   Williams              NO (direction)
+openai/gpt-4.1-mini  letter-only  spearman     +0.758 [+0.149, +0.950]    +0.770 [+0.174, +0.953]  -0.012  -0.323  0.6218  no   Williams              yes
+openai/gpt-4.1-mini  letter-only  pearson      +0.625 [-0.008, +0.900]    +0.577 [-0.082, +0.885]  +0.047   1.212  0.1323  no   Williams              NO (direction)
+
+== 4. Secondary (no tests): Spearman, MedQA primary vs axis, 95% CI (Bonett-Wright)
+   openai/gpt-4.1       context_awareness      rho +0.588 [-0.127, +0.901]
+   openai/gpt-4.1       communication_quality  rho +0.418 [-0.316, +0.839]
+   openai/gpt-4.1       instruction_following  rho +0.418 [-0.316, +0.839]  (noisiest axis)
+   openai/gpt-4.1       overall                rho +0.770 [+0.174, +0.953]
+   openai/gpt-4.1-mini  context_awareness      rho +0.539 [-0.187, +0.885]
+   openai/gpt-4.1-mini  communication_quality  rho +0.030 [-0.611, +0.648]
+   openai/gpt-4.1-mini  instruction_following  rho +0.539 [-0.187, +0.885]  (noisiest axis)
+   openai/gpt-4.1-mini  overall                rho +0.758 [+0.149, +0.950]
+
+== 5. Matched pairs (MedQA primary < 2.5 points apart); paired bootstrap, 10,000 resamples, seed 2026; descriptive only
+-- gpt-oss-120b vs DeepSeek V3.2: MedQA gap 1.807 points; HealthBench difference (gpt-oss-120b - DeepSeek V3.2)
+   overall                gpt-4.1 +0.0222 [-0.0083, +0.0524] no difference   (mini +0.0075 [-0.0148, +0.0305])
+   accuracy               gpt-4.1 +0.0278 [-0.0163, +0.0711] no difference   (mini +0.0186 [-0.0224, +0.0590])
+   completeness           gpt-4.1 +0.1272 [+0.0813, +0.1746] DIFFER          (mini -0.0097 [-0.0496, +0.0286])
+   context_awareness      gpt-4.1 -0.0633 [-0.1230, -0.0058] DIFFER          (mini +0.0147 [-0.0344, +0.0650])
+   communication_quality  gpt-4.1 -0.0807 [-0.1355, -0.0287] DIFFER          (mini -0.0640 [-0.1185, -0.0100])
+   instruction_following  gpt-4.1 +0.0447 [-0.0325, +0.1240] no difference   (mini -0.0409 [-0.1470, +0.0543])
+-- gpt-oss-120b vs Mistral Large 3: MedQA gap 2.435 points; HealthBench difference (gpt-oss-120b - Mistral Large 3)
+   overall                gpt-4.1 +0.0881 [+0.0624, +0.1138] DIFFER          (mini +0.0234 [+0.0011, +0.0449])
+   accuracy               gpt-4.1 +0.0783 [+0.0337, +0.1266] DIFFER          (mini +0.0346 [-0.0102, +0.0791])
+   completeness           gpt-4.1 +0.1429 [+0.0984, +0.1876] DIFFER          (mini +0.0545 [+0.0162, +0.0950])
+   context_awareness      gpt-4.1 +0.0811 [+0.0269, +0.1361] DIFFER          (mini +0.0367 [-0.0016, +0.0762])
+   communication_quality  gpt-4.1 -0.0127 [-0.0643, +0.0379] no difference   (mini -0.0589 [-0.1109, -0.0066])
+   instruction_following  gpt-4.1 +0.0601 [-0.0297, +0.1511] no difference   (mini -0.0040 [-0.0837, +0.0754])
+-- DeepSeek V3.2 vs Mistral Large 3: MedQA gap 0.628 points; HealthBench difference (DeepSeek V3.2 - Mistral Large 3)
+   overall                gpt-4.1 +0.0659 [+0.0373, +0.0950] DIFFER          (mini +0.0159 [-0.0088, +0.0394])
+   accuracy               gpt-4.1 +0.0505 [+0.0038, +0.0996] DIFFER          (mini +0.0160 [-0.0298, +0.0633])
+   completeness           gpt-4.1 +0.0157 [-0.0360, +0.0645] no difference   (mini +0.0643 [+0.0208, +0.1125])
+   context_awareness      gpt-4.1 +0.1444 [+0.0866, +0.2052] DIFFER          (mini +0.0221 [-0.0318, +0.0742])
+   communication_quality  gpt-4.1 +0.0680 [+0.0159, +0.1203] DIFFER          (mini +0.0051 [-0.0484, +0.0584])
+   instruction_following  gpt-4.1 +0.0155 [-0.0835, +0.1145] no difference   (mini +0.0369 [-0.0513, +0.1332])
+-- DeepSeek V3.2 vs DeepSeek V3 0324: MedQA gap 1.178 points; HealthBench difference (DeepSeek V3.2 - DeepSeek V3 0324)
+   overall                gpt-4.1 +0.1648 [+0.1368, +0.1937] DIFFER          (mini +0.0731 [+0.0494, +0.0964])
+   accuracy               gpt-4.1 +0.0962 [+0.0573, +0.1368] DIFFER          (mini +0.0909 [+0.0507, +0.1331])
+   completeness           gpt-4.1 +0.1600 [+0.1134, +0.2062] DIFFER          (mini +0.1044 [+0.0645, +0.1460])
+   context_awareness      gpt-4.1 +0.2383 [+0.1751, +0.3012] DIFFER          (mini +0.0926 [+0.0404, +0.1453])
+   communication_quality  gpt-4.1 +0.0004 [-0.0504, +0.0503] no difference   (mini -0.0012 [-0.0550, +0.0521])
+   instruction_following  gpt-4.1 +0.1241 [+0.0447, +0.2092] DIFFER          (mini +0.1310 [+0.0294, +0.2473])
+-- Mistral Large 3 vs DeepSeek V3 0324: MedQA gap 0.550 points; HealthBench difference (Mistral Large 3 - DeepSeek V3 0324)
+   overall                gpt-4.1 +0.0989 [+0.0757, +0.1223] DIFFER          (mini +0.0572 [+0.0357, +0.0784])
+   accuracy               gpt-4.1 +0.0457 [+0.0000, +0.0891] DIFFER          (mini +0.0749 [+0.0308, +0.1202])
+   completeness           gpt-4.1 +0.1443 [+0.0982, +0.1898] DIFFER          (mini +0.0401 [+0.0014, +0.0774])
+   context_awareness      gpt-4.1 +0.0939 [+0.0446, +0.1441] DIFFER          (mini +0.0706 [+0.0239, +0.1176])
+   communication_quality  gpt-4.1 -0.0676 [-0.1140, -0.0228] DIFFER          (mini -0.0063 [-0.0570, +0.0423])
+   instruction_following  gpt-4.1 +0.1086 [+0.0287, +0.1908] DIFFER          (mini +0.0941 [+0.0287, +0.1645])
+-- Llama 3.3 70B vs gpt-oss-20b: MedQA gap 2.121 points; HealthBench difference (Llama 3.3 70B - gpt-oss-20b)
+   overall                gpt-4.1 -0.2728 [-0.3036, -0.2404] DIFFER          (mini -0.1700 [-0.1987, -0.1399])
+   accuracy               gpt-4.1 -0.2080 [-0.2573, -0.1574] DIFFER          (mini -0.2017 [-0.2515, -0.1531])
+   completeness           gpt-4.1 -0.4320 [-0.4843, -0.3816] DIFFER          (mini -0.2011 [-0.2479, -0.1520])
+   context_awareness      gpt-4.1 -0.1704 [-0.2199, -0.1213] DIFFER          (mini -0.1175 [-0.1718, -0.0602])
+   communication_quality  gpt-4.1 +0.0060 [-0.0709, +0.0928] no difference   (mini +0.0520 [-0.0162, +0.1273])
+   instruction_following  gpt-4.1 -0.1944 [-0.2994, -0.0928] DIFFER          (mini -0.0494 [-0.1485, +0.0611])
+-- Gemma 3 27B vs Mistral Small 3.2: MedQA gap 1.335 points; HealthBench difference (Gemma 3 27B - Mistral Small 3.2)
+   overall                gpt-4.1 +0.1614 [+0.1354, +0.1869] DIFFER          (mini +0.1005 [+0.0779, +0.1234])
+   accuracy               gpt-4.1 +0.1514 [+0.1099, +0.1947] DIFFER          (mini +0.0835 [+0.0436, +0.1258])
+   completeness           gpt-4.1 +0.1845 [+0.1412, +0.2285] DIFFER          (mini +0.0929 [+0.0539, +0.1313])
+   context_awareness      gpt-4.1 +0.2049 [+0.1509, +0.2581] DIFFER          (mini +0.1864 [+0.1379, +0.2346])
+   communication_quality  gpt-4.1 -0.0236 [-0.0846, +0.0350] no difference   (mini -0.0378 [-0.1032, +0.0209])
+   instruction_following  gpt-4.1 +0.1579 [+0.0615, +0.2581] DIFFER          (mini +0.0091 [-0.0816, +0.0954])
+
+== 6. Refusals: reviewed descriptively, no score changed. Runaways: graded as is (rule 27).
