@@ -500,6 +500,53 @@ since** (both: unchanged). **Self-test: 41/41 passed** (`logs/analysis_2026-11-2
   (C) completeness identical → bootstrap, not significant. (B) and (D) unchanged (Williams). The property behind the
   amendment is kept as a check (Williams with ρ 1 vs 0.988 → p ≈ 10⁻⁹).
 
+**HealthBench × MedQA analysis: RESULTS (2026-11-20, free; pre-registered plan `18f8be4` + amendment `8661097`).**
+`scripts/analysis_2026-11-20.py --real` (run from `medmarks/`, offline) on the final runs listed above; full output in
+**`results/analysis_2026-11-20_real.txt`** (scores and checks only, no conversation text; commit `82ffb49`). The
+plan, the amendment, the script and the results file were not changed after the results were seen.
+- **Checks, all passed before any result was read:** both commit hashes printed, both texts unchanged; all 10
+  HealthBench runs passed the reader (500 rows, no errors, no empty replies, no grader failures); item 1 check: the
+  tool's formula recomputed from the stored verdicts = the tool's score on 500/500 conversations in every run, and
+  each run's mean = its `avg_reward`.
+- **MAIN RESULT (Spearman, gpt-4.1, MedQA primary; Williams' test, one-sided, 5%): NOT SIGNIFICANT, "no evidence of
+  a difference with 10 models".** MedQA vs accuracy ρ **+0.758** [95% CI +0.149, +0.950]; MedQA vs completeness ρ
+  **+0.770** [+0.174, +0.953]; difference (accuracy − completeness) **−0.012**; accuracy vs completeness ρ +0.988;
+  Williams t = −0.323, df 7, one-sided **p = 0.622** (decided by Williams' test: no correlation was ±1, so the
+  amendment did not apply). **The hypothesis (MedQA predicts HealthBench accuracy better than completeness) was not
+  supported.** (Per the plan, never written as "MedQA predicts both equally".)
+- **Robustness versions: 4 of the 7 point the other way from the main version (accuracy correlation slightly
+  higher): all 4 Pearson versions (gpt-4.1 primary +0.060, gpt-4.1 letter-only +0.066, mini primary +0.058, mini
+  letter-only +0.047) and gpt-4.1-mini primary Spearman (+0.012). None of the 8 versions is significant** (smallest
+  p 0.084, mini primary Pearson). The other 2 (gpt-4.1 letter-only Spearman, mini letter-only Spearman) agree with
+  the main version (−0.012, not significant). The main version decides.
+- **Secondary (no tests; Spearman vs MedQA primary, 95% CI):** gpt-4.1: context awareness +0.588 [−0.127, +0.901],
+  communication quality +0.418 [−0.316, +0.839], instruction following +0.418 [−0.316, +0.839] (noisiest), overall
+  +0.770 [+0.174, +0.953]. gpt-4.1-mini: context awareness +0.539 [−0.187, +0.885], communication quality +0.030
+  [−0.611, +0.648], instruction following +0.539 [−0.187, +0.885], overall +0.758 [+0.149, +0.950].
+- **Matched pairs (descriptive only, no correction for multiple pairs, not a main claim; "differ" on gpt-4.1):**
+  overall HealthBench differs for 6 of the 7 pairs despite MedQA gaps under 2.5 points: gpt-oss-120b − Mistral Large 3
+  +0.088; DeepSeek V3.2 − Mistral Large 3 +0.066; DeepSeek V3.2 − DeepSeek V3 0324 +0.165; Mistral Large 3 − DeepSeek
+  V3 0324 +0.099; Llama 3.3 70B − gpt-oss-20b −0.273; Gemma 3 27B − Mistral Small 3.2 +0.161. No overall difference:
+  gpt-oss-120b − DeepSeek V3.2 +0.022 [−0.008, +0.052]. Per-axis results in the results file.
+- **Notes on the results (reported, nothing fixed):**
+  1. **Robustness disagreements:** 4 of the 7 other versions point the other way (accuracy slightly higher); none of
+     the 8 is significant. To be stated plainly in the write-up (plan item 3).
+  2. **Accuracy and completeness rank the models almost identically** (ρ 0.988 between them, gpt-4.1), so Williams'
+     test has little room to separate them: consistent with "no evidence of a difference", not with "equal".
+  3. **Repeated values (0.758 / 0.770 / 0.418) are expected, not a bug:** with 10 models Spearman takes only a few
+     values (1 − 6Σd²/990; 0.758 and 0.770 are rankings two squared-rank-steps apart), so the same numbers recur in
+     different rows (e.g. gpt-4.1 completeness and overall are both +0.770).
+  4. **Official vs tool overall:** gpt-4.1's official overall is below the tool's for all 10 models; gpt-4.1-mini's
+     is above it for 9 of 10 (gpt-oss-120b −0.003). Expected: the tool averages the two graders, and gpt-4.1 is the
+     stricter grader; the tool also clips each conversation to [0, 1].
+  5. **Borderline pair result:** Mistral Large 3 vs DeepSeek V3 0324, accuracy (gpt-4.1): +0.0457, CI lower end prints
+     as +0.0000 (just above 0), so counted "DIFFER"; on the edge at 4 decimals; say so in the write-up.
+  6. **The graders disagree on several pair results,** e.g. gpt-oss-120b vs DeepSeek V3.2 completeness: gpt-4.1
+     +0.127 (differ), mini −0.010 (no difference). Pair results are descriptive only, as planned.
+
+**Decided (2026-11-20): from now on, any analysis not in the pre-registered plan (`18f8be4` + amendment `8661097`)
+is labeled "exploratory"** in the notes, the results files and the write-up.
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
