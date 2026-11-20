@@ -438,6 +438,25 @@ the user's confirmation):**
   error, empty reply, grader failure or a row count other than 500.
 *(End of analysis plan entry.)*
 
+**Implementation note (a) approved (user, 2026-11-20):** item 1's check is the pass/fail check that the tool's formula,
+recomputed from the stored verdicts, matches the tool's score for every conversation and every run; the official
+overall per grader is reported next to the tool's overall. The analysis itself uses the official per-axis method, as
+planned.
+
+**Amendment (2026-11-20) to the analysis plan entry above: Williams' test at a perfect correlation**
+*What it changes:* items 2 and 3 (main test and robustness versions) only, and only for a version in which a
+correlation is exactly ±1; every other version is still decided by Williams' test exactly as in the entry above.
+The entry above is left unchanged (its commit hash stays valid).
+"If either correlation in a version is exactly 1 or -1, Williams' test is not valid for that version. That version is
+decided instead by a bootstrap over models: resample the 10 models with replacement 10,000 times (seed 2026),
+recompute both correlations on each resample; one-sided: significant if fewer than 5% of resamples have (accuracy
+correlation minus completeness correlation) <= 0. Resamples where a correlation can't be computed count against
+significance. The report marks which method decided each version. Reason: found in the self-test (case E) before any
+HealthBench score was computed."
+*Implementation:* "exactly ±1" = within 10⁻¹² of ±1 (floating-point rounding); each such version uses a fresh
+`numpy.random.default_rng(2026)`; the correlations on each resample are the version's own kind (Spearman or Pearson).
+*(End of amendment 2026-11-20.)*
+
 **Analysis script built and tested on made-up data only (2026-11-20, free): `scripts/analysis_2026-11-20.py`.**
 Implements the plan entry above (items 1–6 and notes (a)–(f)); numpy only (no scipy: the t distribution is computed
 with the regularized incomplete beta function and tested against table values). Prints the plan's commit hash
