@@ -438,6 +438,33 @@ the user's confirmation):**
   error, empty reply, grader failure or a row count other than 500.
 *(End of analysis plan entry.)*
 
+**Analysis script built and tested on made-up data only (2026-11-20, free): `scripts/analysis_2026-11-20.py`.**
+Implements the plan entry above (items 1–6 and notes (a)–(f)); numpy only (no scipy: the t distribution is computed
+with the regularized incomplete beta function and tested against table values). Prints the plan's commit hash
+(`18f8be4…`, found with `git log -S` on the entry's heading) and whether the entry text has changed since. Modes:
+`--selftest` (free) and `--real` (**not run**: no HealthBench score computed). Run from `medmarks/` with
+`uv run python ../scripts/analysis_2026-11-20.py --selftest`; output saved in `logs/analysis_2026-11-20/selftest.txt`
+(git-ignored; made-up data only). **Self-test: 36/36 passed:**
+- **Per-axis scoring = OpenAI's code:** the official `grade_sample` and `_aggregate_get_clipped_mean` (file checksum
+  verified, its package imports replaced by stand-ins, the grader by fixed made-up verdicts) give exactly the same
+  scores as ours on a hand example (met negative criterion; only-negative axis → no score; axis absent → no score;
+  negative mean → clipped to 0) and on 120 model-axis scores of 20 random made-up models (largest difference 0).
+- **Statistics:** t-distribution tail probabilities match table values (df 5 and 7); Spearman matches a textbook
+  example and a tie case; Bonett-Wright and Fisher CIs match hand calculations; Williams' test rejects 4.6% of 20,000
+  simulated samples when the two correlations are truly equal (expected ≈ 5%) and 96.4% under a clear difference.
+- **Known-answer cases (10 made-up models, the real MedQA scores):** (A) accuracy tracks MedQA, completeness
+  unrelated → significant (t 6.00, p 0.0003); (B) both track equally → equal correlations, t 0, p 0.5, not
+  significant; (C) completeness tracks, accuracy doesn't → not significant (one-sided, p 0.9997); (D) both track
+  closely, accuracy slightly better (0.988 vs 0.976) → t 1.33, p 0.11, matching a hand calculation, not significant.
+- **Property of Williams' test, worth knowing (case E):** if one correlation is exactly 1 (e.g. Spearman ρ = 1, the
+  same ranking as MedQA), the test has no sampling variance, so even a tiny difference comes out significant
+  (ρ 1.000 vs 0.988 → p ≈ 10⁻⁹). With 10 models, ρ = 1 is possible. Recorded only; the plan is unchanged.
+- Robustness grid (8 versions) and secondary correlations produced; the letter-only version really uses letter-only
+  MedQA; the 7 matched pairs found exactly (and a gap of exactly 2.5 is not a pair); paired bootstrap gives the known
+  difference with a CI excluding 0, [0, 0] for identical axes, CIs including 0 for equal rates, and identical results
+  when re-run with the same seed; the reader passes a clean made-up run, keeps the two graders apart, and refuses runs
+  with a reward that doesn't match the verdicts, a request error, a grader failure or 499 rows.
+
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
 - **HealthBench 20-conversation pilot: done.** gpt-oss-20b (medium reasoning), 20 conversations picked with
@@ -1441,6 +1468,7 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `healthbench_reask_2026-11-20.sh run <name> <orig> <reask\|blank> <full_cost> <log_dir>` | Re-ask rule (up to 3 rounds, into `<run>_reask`) or blank-answer rule (once, into `<run>_blankretry`) by copy-and-resume; key reading + cost rule before, key reading 5 min after, `grader_failures.py` and the gate on the copy | **Paid** |
 | `reask_estimate.py <run_dir> <reask\|blank> <full_cost> <rounds> [limit_remaining]` | Average and high cost estimate for redoing conversations; applies the re-ask cost rule (high < $5 and < half of limit_remaining) | Free |
 | `healthbench_resume_check.py tree\|prep\|verify …` | Folder checksum; prepare a test copy; verify a fake resume (calls, pacing, rows, untouched rows, original unchanged) | Free |
+| `analysis_2026-11-20.py --selftest` / `--real` | The pre-registered analysis (plan entry 2026-11-20): per-axis scores by the official method, main Williams test, robustness grid, secondary correlations, matched-pair bootstrap. `--selftest`: made-up data + official-code match. Run from `medmarks/` with `uv run python` | Free |
 | `analyze_two_judges.py <run_dir> <worker_log> [<regrade_file>]` | Per-grader failures, blank replies, per-grader scores (tool's formula and parser), agreement by axis, criteria and token averages. Run from `medmarks/environments/healthbench/` with `uv run --project ~/medbench-project/medmarks python ~/medbench-project/scripts/analyze_two_judges.py …` so it can import the tool's `healthbench` module | Free |
 
 | `grader_failures.py <run_dir>` | End-of-run report, by conversation number (1..N). Conversation problems: tested-model error, missing/empty reply, no grading data (an error during grading, which the tool scores 0 silently), incomplete grading. Per grader: criteria with no reply or an unreadable reply. Exit 1 if any. Read-only. Run like `analyze_two_judges.py` | Free |
