@@ -285,7 +285,7 @@ verdict on all 5,750 criteria for every model; **0 gpt-4.1 429s** anywhere; 0 gr
   deepseek-v3.2 183, 198, 330) and blank-answer rule for gpt-oss-20b conversation 27 (retry once, then count as
   wrong). Scores for these 3 models are not final until then; the other 6 models (2–6, 9) are final pending the
   Activity page check. Only **$45.21** is left under the key limit.
-- **Activity page check: pending (user)** for models 2–10 (each model's rows answered by its pinned provider; grader
+- **Activity page check: done 2026-11-20 (user; entry below)** for models 2–10 (each model's rows answered by its pinned provider; grader
   rows by OpenAI).
 
 **Decided (2026-11-20): cost rule for re-asks.** The **$45 rule applies to full-model runs only.** For re-asks
@@ -329,7 +329,32 @@ the test copy was deleted.
 - **Runs to use for HealthBench:** the 7 untouched originals + `8307a026_reask`, `2b76592e_reask`,
   `6b065f02_blankretry` (originals `8307a026`, `2b76592e`, `6b065f02` kept as records, no longer used).
   HealthBench scores **not computed yet**.
-- **Still pending:** Activity page check for models 2–10 (user); refusal review for all models at the analysis step.
+- **Still pending:** ~~Activity page check for models 2–10 (user)~~ *(done 2026-11-20, next entry)*; refusal review for all models at the analysis step.
+
+**Activity page check, models 2–10: done (user, 2026-11-20).** Every model in the 9-model list was answered by its
+pinned provider: DeepSeek V3 0324 **GMICloud**, Mistral Small 3.2 **DeepInfra**, Gemma 3 27B **Nebius**, Mistral
+Large 3 **Mistral**, Llama 3.1 8B **CoreWeave**, Gemma 3 4B **DeepInfra**, gpt-oss-20b **AkashML**, gpt-oss-120b
+**Crusoe**, DeepSeek V3.2 **GMICloud**; grader rows by **OpenAI**.
+
+**HealthBench runs FINAL for all 10 models (2026-11-20).** Seed-2026 sample, 500 conversations (5,750 criteria) each,
+both graders on every criterion; 0 grader failures, 0 request errors, 0 empty replies in every run below (each
+checked: 500 rows). Run folders under `medmarks/environments/healthbench/outputs/evals/`:
+
+| Model | Run to use | Note |
+|---|---|---|
+| Llama 3.3 70B | `healthbench--meta-llama--llama-3.3-70b-instruct/1f4bbdf7` | original |
+| DeepSeek V3 0324 | `healthbench--deepseek--deepseek-chat-v3-0324/36012565` | original |
+| Mistral Small 3.2 | `healthbench--mistralai--mistral-small-3.2-24b-instruct/536b09df` | original (1 runaway, conv. 53, graded as is) |
+| Gemma 3 27B | `healthbench--google--gemma-3-27b-it/d55b63ef` | original |
+| Mistral Large 3 | `healthbench--mistralai--mistral-large-2512/e5f87c81` | original |
+| Llama 3.1 8B | `healthbench--meta-llama--llama-3.1-8b-instruct/6a0565a7` | original (1 runaway, conv. 53, graded as is) |
+| Gemma 3 4B | `healthbench--google--gemma-3-4b-it/8307a026_reask` | 3 re-asked (rule 22); original `8307a026` kept as a record |
+| gpt-oss-20b | `healthbench--openai--gpt-oss-20b/6b065f02_blankretry` | 1 blank retried; original `6b065f02` kept as a record |
+| gpt-oss-120b | `healthbench--openai--gpt-oss-120b/123e51eb` | original |
+| DeepSeek V3.2 | `healthbench--deepseek--deepseek-v3.2/2b76592e_reask` | 3 re-asked (rule 22); original `2b76592e` kept as a record |
+
+HealthBench scores **not computed yet**. Refusals (possible-refusal counts above) are reviewed for all models at the
+analysis step. **HealthBench data collection is done.**
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
