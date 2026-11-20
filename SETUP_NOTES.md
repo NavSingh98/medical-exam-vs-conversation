@@ -8,7 +8,7 @@ the code is what actually runs.
 
 ---
 
-## Current status (2026-11-19)
+## Current status (2026-11-20)
 
 **Done (2026-11-19): novelty check** (done in chat; details in the project doc `claude/novelty-check-2026-11-18.md`,
 which is not in this repository). **No published study found that correlates MedQA with HealthBench per axis
@@ -249,6 +249,42 @@ model. First check: deepseek-v3-0324, limit_remaining $290.06, started 22:17:48.
 - **Expected time:** ≥ ≈ 121 min per model (115 min of grading at 50/min + 5-min wait + reports); scaling each
   model's test-run time by model 1's gives ≈ 21 h in total. **Expected finish ≈ 2026-11-20 16:30–19:30 UTC**
   (DeepSeek V3.2, last, probably the slowest at ≈ 3 h). Laptop must stay plugged in and awake.
+
+**Full HealthBench, models 2–10: LIST DONE (2026-11-20 18:08:51 UTC).** All 9 started and ended with exit 0; the
+$45 rule and the stop rule never stopped the list; **no grader failure on any model** (both graders gave a readable
+verdict on all 5,750 criteria for every model; **0 gpt-4.1 429s** anywhere; 0 grading gaps on good replies). tmux
+`hbfull` ended by itself. Logs `logs/healthbench_full_2026-11-19/` (`status.log`, `report.txt`, `key_usage.jsonl`,
+`<name>.gate.txt`, `<name>.grader_failures.txt`).
+
+| # | Model | Run | Exit | Request errors | Empty replies | Possible refusals | Longest reply (tokens) | Runaways | Gate | `grader_failures.py` | Cost vs estimate | Time | Peak memory |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | deepseek-v3-0324 | `36012565` | 0 | 0 | 0 | 0 | 1,098 (conv. 492) | 0 | OK | exit 0 | $22.20 vs $20.99 (+5.7%) | 116.0 min | 951 MB |
+| 3 | mistral-small-3.2 | `536b09df` | 0 | 0 | 0 | 0 | 16,384 (conv. 53) | **1** (conv. 53, 0.058) | OK | exit 0 | $21.45 vs $19.61 (+9.4%) | 118.7 min | 952 MB |
+| 4 | gemma-3-27b | `d55b63ef` | 0 | 0 | 0 | 0 | 2,694 (conv. 32) | 0 | OK | exit 0 | $30.19 vs $27.51 (+9.7%) | 139.4 min | 957 MB |
+| 5 | mistral-large-3 | `e5f87c81` | 0 | 0 | 0 | 0 | 4,062 (conv. 162) | 0 | OK | exit 0 | $30.36 vs $28.25 (+7.5%) | 117.5 min | 963 MB |
+| 6 | llama-3.1-8b | `6a0565a7` | 0 | 0 | 0 | 57 | **111,465** (conv. 53) | **1** (conv. 53, 0.028) | OK | exit 0 | $21.81 vs $19.30 (+13.0%) | 121.3 min | 953 MB |
+| 7 | gemma-3-4b | `8307a026` | 0 | **3** (206, 212, 239; "Model returned no response choices") | **3** (same) | 0 | 1,997 (conv. 32) | 0 | OK | **exit 1** (tested-model side only) | $27.05 vs $24.59 (+10.0%) | 120.6 min | 956 MB |
+| 8 | gpt-oss-20b | `6b065f02` | 0 | 0 | **1** (conv. 27) | 17 | 4,380 (conv. 363) | 0 | OK | **exit 1** (tested-model side only) | $30.73 vs $29.81 (+3.1%) | 120.1 min | 963 MB |
+| 9 | gpt-oss-120b | `123e51eb` | 0 | 0 | 0 | 10 | 8,153 (conv. 211) | 0 | OK | exit 0 | $34.87 vs $32.02 (+8.9%) | 116.5 min | 971 MB |
+| 10 | deepseek-v3.2 | `2b76592e` | 0 | **3** (183, 198, 330; 400 "Provider returned error") | **3** (same) | 0 | 32,888 (conv. 459; 19,891 visible chars) | 0 | OK | **exit 1** (tested-model side only) | $26.21 vs $24.83 (+5.6%) | 171.2 min | 979 MB |
+| | **Total (2–10)** | | | **6** | **7** | | | **2** | | | **$244.85 vs $226.91 (+7.9%)** | ≈ 19.9 h | |
+
+- **Costs** are key-usage differences between the "before" reading and the reading 5 min after each model
+  (`key_usage.jsonl`). Final reading 18:08:05 UTC: usage **$279.79**, limit 325, limit_remaining **$45.21**.
+  **Full HealthBench so far (models 1–10): $265.02** (model 1 $20.17 + $244.85).
+- **Possible refusals** (count and IDs in `report.txt`; **not read**, left for the analysis step with model 1's 18):
+  llama-3.1-8b 57, gpt-oss-20b 17, gpt-oss-120b 10, others 0.
+- **Runaways (conversation 53 on both):** mistral-small-3.2 stopped at 16,384 tokens; llama-3.1-8b ran to
+  111,465 tokens (≈ 359,000 characters). Both graders read the whole reply for every criterion of the conversation,
+  which is probably most of llama-3.1-8b's +13% (not checked). Graded as is; the runaway rule applies at analysis.
+- **`grader_failures.py` exit 1** on gemma-3-4b, gpt-oss-20b and deepseek-v3.2 is caused only by tested-model
+  problems (0 failed grader criteria on all three); the gate correctly let the list continue.
+- **Pending (PAID; ask first):** re-ask rule (rule 22) for the 6 request errors (gemma-3-4b 206, 212, 239;
+  deepseek-v3.2 183, 198, 330) and blank-answer rule for gpt-oss-20b conversation 27 (retry once, then count as
+  wrong). Scores for these 3 models are not final until then; the other 6 models (2–6, 9) are final pending the
+  Activity page check. Only **$45.21** is left under the key limit.
+- **Activity page check: pending (user)** for models 2–10 (each model's rows answered by its pinned provider; grader
+  rows by OpenAI).
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
