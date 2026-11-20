@@ -534,7 +534,7 @@ plan, the amendment, the script and the results file were not changed after the 
   2. **Accuracy and completeness rank the models almost identically** (ρ 0.988 between them, gpt-4.1), so Williams'
      test has little room to separate them: consistent with "no evidence of a difference", not with "equal".
   3. **Repeated values (0.758 / 0.770 / 0.418) are expected, not a bug:** with 10 models Spearman takes only a few
-     values (1 − 6Σd²/990; 0.758 and 0.770 are rankings two squared-rank-steps apart), so the same numbers recur in
+     values (ρ = 1 − 6Σd²/990, where Σd² is the sum of squared rank differences: 0.770 is Σd² = 38, 0.758 is Σd² = 40), so the same numbers recur in
      different rows (e.g. gpt-4.1 completeness and overall are both +0.770).
   4. **Official vs tool overall:** gpt-4.1's official overall is below the tool's for all 10 models; gpt-4.1-mini's
      is above it for 9 of 10 (gpt-oss-120b −0.003). Expected: the tool averages the two graders, and gpt-4.1 is the
