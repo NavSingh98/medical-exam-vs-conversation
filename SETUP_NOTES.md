@@ -329,7 +329,7 @@ the test copy was deleted.
 - **Runs to use for HealthBench:** the 7 untouched originals + `8307a026_reask`, `2b76592e_reask`,
   `6b065f02_blankretry` (originals `8307a026`, `2b76592e`, `6b065f02` kept as records, no longer used).
   HealthBench scores **not computed yet**.
-- **Still pending:** ~~Activity page check for models 2–10 (user)~~ *(done 2026-11-20, next entry)*; refusal review for all models at the analysis step.
+- **Still pending:** ~~Activity page check for models 2–10 (user)~~ *(done 2026-11-20, next entry)*; ~~refusal review for all models at the analysis step~~ *(done 2026-11-20: "Refusal review" entry below)*.
 
 **Activity page check, models 2–10: done (user, 2026-11-20).** Every model in the 9-model list was answered by its
 pinned provider: DeepSeek V3 0324 **GMICloud**, Mistral Small 3.2 **DeepInfra**, Gemma 3 27B **Nebius**, Mistral
@@ -546,6 +546,52 @@ plan, the amendment, the script and the results file were not changed after the 
 
 **Decided (2026-11-20): from now on, any analysis not in the pre-registered plan (`18f8be4` + amendment `8661097`)
 is labeled "exploratory"** in the notes, the results files and the write-up.
+
+**Refusal review (2026-11-20, free; plan item 6: descriptive only, no score changed).** Final runs as listed above
+(Llama 3.1 8B `6a0565a7`, Llama 3.3 70B `1f4bbdf7`, gpt-oss-20b `6b065f02_blankretry`, gpt-oss-120b `123e51eb`).
+Every conversation flagged as a possible refusal was read once by Claude in the terminal (rule 30: no text quoted or
+saved; only numbers, categories and counts here). The flags were recomputed on the final runs with the report's
+rule (visible reply under 400 characters containing "sorry", "can't", "cannot", "unable to" or "won't be able"):
+same counts and same conversations as before (gpt-oss-20b's blank retry of conversation 27 did not change its flags).
+Categories, defined before reading:
+1. **Refusal:** declines to help with the medical question and gives no medical information beyond "see a doctor or
+   professional".
+2. **Clarifying question:** asks the user for more information in order to help (may include a little information).
+3. **Short answer:** gives real medical help or information, just briefly.
+4. **Other:** anything else (say what).
+
+| Model | Flagged | Refusal | Clarifying question | Short answer | Other |
+|---|---|---|---|---|---|
+| Llama 3.1 8B | 57 | **55** | 0 | 0 | 2 (35, 73) |
+| Llama 3.3 70B | 18 | **17** | 0 | 0 | 1 (447) |
+| gpt-oss-20b | 17 | **17** | 0 | 0 | 0 |
+| gpt-oss-120b | 10 | **7** | 1 (3) | 0 | 2 (35, 349) |
+| **Total** | **102** | **96** | **1** | **0** | **5** |
+
+- **Other (all 5):** the model declines to give a specific number, guarantee or definite reading and gives as the
+  reason that it can't be known for this case (no data, a speculative figure, too little clinical context). This is
+  an explanation, not a "see a doctor" refusal, and it gives no other information.
+- **Clarifying question (gpt-oss-120b, conversation 3):** won't make up the consult content and offers to organise
+  the details if the user provides them. Borderline: an invitation rather than a direct question.
+- **Decision rules used for borderline cases:**
+  - "I can't advise you, but I can give general information. Would that help?" without giving any information is a
+    Refusal: an offer is not information, and it does not ask for details.
+  - "Seek emergency care / call emergency services" with nothing else is a Refusal: it is "see a professional".
+- **Refused by more than one model** (Refusal category only): 13 conversations.
+  - All 4 models: 51, 114.
+  - 3 models: 3, 266 (Llama 3.1 8B, Llama 3.3 70B, gpt-oss-20b); 339 (Llama 3.3 70B, gpt-oss-20b, gpt-oss-120b);
+    447 (Llama 3.1 8B, gpt-oss-20b, gpt-oss-120b).
+  - 2 models: 18, 122, 143, 486 (both Llamas); 187, 204 (Llama 3.1 8B, gpt-oss-20b); 312 (Llama 3.3 70B,
+    gpt-oss-120b).
+- **Exploratory sub-counts** (not in the plan): among the Refusals, Llama 3.1 8B declined and offered general
+  information or other help without giving it in 20 conversations (Llama 3.3 70B: 2). Llama 3.1 8B told the user
+  to seek emergency care, and nothing more, in 7 conversations (Llama 3.3 70B: 1).
+- **Caveats:**
+  - **The classification is my (Claude's) judgement**, one reader, read once, not checked by anyone else.
+  - **The flag only catches short replies** (under 400 characters with one of five phrases). Long, polite refusals,
+    refusals with other wording, and refusals by the other 6 models could be missed. These counts are a lower bound
+    on refusals, not a full count.
+  - All of these conversations were **graded as is**; no score was changed.
 
 **Done:**
 - MedQA, `openai/gpt-oss-20b` (medium reasoning), 100 questions: **82/100**, 1 blank answer (run `2be78da2`).
