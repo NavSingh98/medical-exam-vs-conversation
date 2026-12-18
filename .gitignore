@@ -2,3 +2,9 @@ medmarks/
 __pycache__/
 *.pyc
 logs/
+# Secrets: API keys must never be committed
+.env
+# Eval results and logs (results.jsonl, key_usage.jsonl, ...): may hold dataset text
+*.jsonl
+# Eval output folders, in case one ends up outside medmarks/
+outputs/

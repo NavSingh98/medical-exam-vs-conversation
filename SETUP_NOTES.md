@@ -8,7 +8,34 @@ the code is what actually runs.
 
 ---
 
-## Current status (2026-11-20)
+## Current status (2026-12-17)
+
+**Decided (2026-12-17): publish with the existing history.** The author email on the commits stays as is (it is
+the email on my resume), so **no history rewrite**, and the cited commit IDs (`18f8be4`, `8661097`, `82ffb49`,
+`bb29aad`) stay valid. This repository's own git identity is now set locally (`user.name` "Navneet Singh", same
+email as the existing commits); nothing global.
+
+**Privacy audit (2026-12-17, read-only):** no API keys or secrets in any version of any file (all branches,
+stashes and the one unreachable commit checked); no HealthBench conversation or reply text, results files or logs
+ever committed. My email is in the commits and on line 2 of both patch files (kept). The spending notes are kept
+on purpose. Short MedQA quotes in `notes/model_candidates_2026-11-16.md` (lines 108 and 766–767) are kept and
+will be credited (MedQA is CC-BY-4.0). `.gitignore` now also covers `.env`, `*.jsonl` and `outputs/`.
+
+**GitHub account:** NavSingh98. Gmail verified; "Block command line pushes that expose my email" is off. No
+remote yet.
+
+**Since 2026-12-02:**
+- The write-up exists as a Claude doc titled "Does Passing a Medical Exam Make an AI Good at Medical
+  Conversations?" (I wrote the Summary and "What I found").
+- 2026-12-01: related-work re-check added two papers and a contamination limit. Sent to my mentor the same day;
+  doc fixes 2026-12-02.
+- 2026-12-08, mentor's feedback: the study is approved, the write-up becomes the appendix, and he wants a
+  3-slide deck.
+- 2026-12-17: deck drafted.
+
+**Next:** README, LICENSE, create the GitHub repo, push.
+
+---
 
 **Done (2026-11-19): novelty check** (done in chat; details in the project doc `claude/novelty-check-2026-11-18.md`,
 which is not in this repository). **No published study found that correlates MedQA with HealthBench per axis
@@ -1651,9 +1678,12 @@ re-grade a different grader. It picks up the guard's `failed` flags (incl. unrea
     a failed request as a row with an `error` field instead of stopping. **Always check the error count, not the
     exit code.** `scripts/full_medqa_status.sh` now prints each model's error count (and `smoke_report.py` /
     `grader_failures.py` do for their runs).
-12. **Git has no global author on this laptop; set it per commit.** Use `git -c user.name=… -c user.email=… commit`
+12. ~~**Git has no global author on this laptop; set it per commit.** Use `git -c user.name=… -c user.email=… commit`
     with the identity earlier commits use. **Never suggest `git config --global`**: the email is personal, and a
-    GitHub noreply address is to be set up before the repo is published. (Added 2026-11-19.)
+    GitHub noreply address is to be set up before the repo is published. (Added 2026-11-19.)~~
+    *Superseded 2026-12-17 (Current status): the repo is published with the existing email (it is the one on my
+    resume), so no noreply address is needed, and this repo now has its own local identity (`git config`, not
+    `--global`). Still never set a global git identity.*
 
 ---
 
