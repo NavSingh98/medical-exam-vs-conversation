@@ -1203,6 +1203,15 @@ uv run vf-install medqa        # installs the MedQA benchmark package
 uv run vf-install healthbench  # installs the HealthBench benchmark package
 ```
 
+**Added 2026-12-18: matplotlib** (for `scripts/make_figure.py`), installed into the same environment:
+
+```bash
+cd ~/medbench-project/medmarks
+uv pip install matplotlib   # got matplotlib 3.11.2
+```
+
+`uv pip install` adds it to `.venv` only; Medmarks' `pyproject.toml` and `uv.lock` are unchanged, so the patches still apply cleanly. `uv run` keeps it (it doesn't remove extra packages); a fresh `uv sync --exact` would, and then it needs installing again.
+
 Check the install:
 
 ```bash
@@ -1624,6 +1633,7 @@ Run them from `medmarks/` with `uv run python ../scripts/<name>.py …` (except 
 | `reask_estimate.py <run_dir> <reask\|blank> <full_cost> <rounds> [limit_remaining]` | Average and high cost estimate for redoing conversations; applies the re-ask cost rule (high < $5 and < half of limit_remaining) | Free |
 | `healthbench_resume_check.py tree\|prep\|verify …` | Folder checksum; prepare a test copy; verify a fake resume (calls, pacing, rows, untouched rows, original unchanged) | Free |
 | `analysis_2026-11-20.py --selftest` / `--real` | The pre-registered analysis (plan entry 2026-11-20): per-axis scores by the official method, main Williams test, robustness grid, secondary correlations, matched-pair bootstrap. `--selftest`: made-up data + official-code match. Run from `medmarks/` with `uv run python` | Free |
+| `make_figure.py` | Scatter plot of MedQA main score against HealthBench overall (gpt-4.1) for the 10 models, every number read from `results/analysis_2026-11-20_real.txt`; saves `figures/exam_vs_conversation.png` (1600 x 1000) and fails if any label overlaps another label, a dot or the dashed line. Needs matplotlib (section 2) | Free |
 | `analyze_two_judges.py <run_dir> <worker_log> [<regrade_file>]` | Per-grader failures, blank replies, per-grader scores (tool's formula and parser), agreement by axis, criteria and token averages. Run from `medmarks/environments/healthbench/` with `uv run --project ~/medbench-project/medmarks python ~/medbench-project/scripts/analyze_two_judges.py …` so it can import the tool's `healthbench` module | Free |
 
 | `grader_failures.py <run_dir>` | End-of-run report, by conversation number (1..N). Conversation problems: tested-model error, missing/empty reply, no grading data (an error during grading, which the tool scores 0 silently), incomplete grading. Per grader: criteria with no reply or an unreadable reply. Exit 1 if any. Read-only. Run like `analyze_two_judges.py` | Free |
