@@ -26,11 +26,11 @@ The full write-up is in [REPORT.md](REPORT.md).
 - **Two AI graders:** gpt-4.1 as the main grader and gpt-4.1-mini as a second opinion, about 115,000 grading calls in total.
 - **Cost:** about $280 in total, through OpenRouter.
 
-I designed the study and made the decisions; the code was written with Claude Code, an AI coding assistant, under my direction.
+I chose the question, made every design decision and checked the results. I used Claude for planning help and Claude Code, an AI coding assistant, to write the code under my direction.
 
 ## Rules before results
 
-The analysis plan was committed in `18f8be4` (amendment `8661097`) before the results in `82ffb49`. Anyone can check the order with `git log` and see what each commit contains with `git show <commit>`. The plan named the exact statistical test and how an inconclusive result would be worded.
+The analysis plan was committed in `18f8be4` (amendment `8661097`) before the results in `82ffb49`. Anyone can check the order with `git log` and see what each commit contains with `git show <commit>`. Git dates come from my own laptop, so this shows the order I worked in rather than proving it to an outside party. The plan named the exact statistical test and how an inconclusive result would be worded.
 
 ## Limits
 
@@ -52,7 +52,7 @@ The analysis plan was committed in `18f8be4` (amendment `8661097`) before the re
 
 ## How to rerun
 
-1. Clone [Medmarks](https://github.com/MedARC-AI/medmarks) into this folder, check out commit `154710b` (the version I used) and apply the two patches in order with `git am ../patches/0001-healthbench-sample-seed.patch ../patches/0002-healthbench-grader-pacing-retries.patch`.
+1. Clone [Medmarks](https://github.com/MedARC-AI/medmarks) into this folder, check out commit `154710b` (the version I used) and apply the two patches in order with `cd medmarks` and then `git am ../patches/0001-healthbench-sample-seed.patch ../patches/0002-healthbench-grader-pacing-retries.patch`.
 2. Install with `uv` as in SETUP_NOTES.md section 2.
 3. Put your OpenRouter key in an environment variable in your terminal: `export OPENROUTER_API_KEY="..."`. Never write it into a file in this repo.
 4. The exact commands are in SETUP_NOTES.md: sections 5 and 6 for running each test, and the scripts table in section 8 for the full runs, the analysis and the figure.
@@ -63,7 +63,7 @@ The analysis plan was committed in `18f8be4` (amendment `8661097`) before the re
 
 - **Medmarks** ([github.com/MedARC-AI/medmarks](https://github.com/MedARC-AI/medmarks)), MIT License, Copyright (c) 2025 Sophont. It runs both tests. The files in `patches/` contain parts of its code.
 - **MedQA:** CC-BY-4.0. Di Jin, Eileen Pan, Nassim Oufattole, Wei-Hung Weng, Hanyi Fang and Peter Szolovits. "What Disease does this Patient Have? A Large-scale Open Domain Question Answering Dataset from Medical Exams." 2020. [arXiv:2009.13081](https://arxiv.org/abs/2009.13081).
-- **HealthBench:** MIT, OpenAI (Arora et al., 2025).
+- **HealthBench:** MIT, OpenAI ([Arora et al., 2025](https://arxiv.org/abs/2505.08775)).
 - **OpenAI simple-evals:** the conversation scores follow the official HealthBench scoring method from `healthbench_eval.py` (commit `652c89d0ca9d`), reimplemented in `scripts/analysis_2026-11-20.py`.
 
 ## License
